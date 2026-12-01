@@ -8,6 +8,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const todayISO = () => new Date().toISOString().slice(0, 10);
+function localDay(d = new Date()) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
 const dOff = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const TZ = 'Australia/Hobart';
 function hobartNowParts(d = new Date()) {
@@ -2626,12 +2629,14 @@ function editManual(existing, draft) {
       const whole = existing && draft && draft.seriesChoice === 'all' && existing.seriesId;
       if (whole) {
         const timeStart = ev.start.slice(10), timeEnd = ev.end.slice(10);
+        const spanDays = isoDiff(ev.start.slice(0, 10), ev.end.slice(0, 10));
+        const delta = isoDiff(existing.start.slice(0, 10), ev.start.slice(0, 10));
         S.events.forEach(o => {
           if (o.seriesId !== existing.seriesId) return;
-          const d = o.start.slice(0, 10);
+          const d = addDays(o.start.slice(0, 10), delta);
           o.title = ev.title; o.loc = ev.loc; o.notes = ev.notes; o.kind = ev.kind; o.color = ev.color; o.reminderMin = ev.reminderMin; o.allDay = ev.allDay; o.sourceLabel = ev.sourceLabel;
           o.start = ev.allDay ? d + 'T00:00' : d + timeStart;
-          o.end = ev.allDay ? addDays(d, 1) + 'T00:00' : d + timeEnd;
+          o.end = ev.allDay ? addDays(d, 1) + 'T00:00' : addDays(d, spanDays) + timeEnd;
         });
         closeSheet(true); save(); announceConflicts(); render(); toast(t('common.saved'));
         return;
@@ -3814,7 +3819,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4050,7 +4055,7 @@ function applySeries(ev, rule, until, count, step) {
 function askRepeat(ev) {
   if (!S || !S.events.some(x => x.id === ev.id)) return;
   const rules = [['none', 'cal.rep.none'], ['daily', 'cal.rep.daily'], ['weekdays', 'cal.rep.weekdays'], ['weekly', 'cal.rep.weekly'], ['fortnightly', 'cal.rep.fortnight'], ['monthly', 'cal.rep.monthly'], ['yearly', 'cal.rep.yearly'], ['custom', 'cal.rep.custom']];
-  openSheet(`<h2>${esc(t('cal.repeatAsk'))}</h2>${rules.map(([k, key]) => `<button class="btn full" style="margin-top:8px" data-rep="${k}">${esc(t(key))}</button>`).join('')}<label class="fld"><span>${esc(t('cal.repEnd'))}</span><input id="rend" type="date"></label><label class="fld"><span>${esc(t('cal.repCount'))}</span><input id="rcnt" type="number" min="2" max="52" value="8"></label><label class="fld"><span>${esc(t('cal.repEvery'))}</span><input id="rstep" type="number" min="1" max="60" value="3"></label>`, el => {
+  openSheet(`<h2>${esc(t('cal.repeatAsk'))}</h2>${rules.map(([k, key]) => `<button class="btn full" style="margin-top:8px" data-rep="${k}">${esc(t(key))}</button>`).join('')}<label class="fld"><span>${esc(t('cal.repEnd'))}</span><input id="rend" type="date" data-noautofocus></label><label class="fld"><span>${esc(t('cal.repCount'))}</span><input id="rcnt" type="number" min="2" max="52" value="8"></label><label class="fld"><span>${esc(t('cal.repEvery'))}</span><input id="rstep" type="number" min="1" max="60" value="3"></label>`, el => {
     el.querySelectorAll('[data-rep]').forEach(b => { b.onclick = () => { const rule = b.dataset.rep; closeSheet(true); if (rule === 'none') return; applySeries(ev, rule, $('#rend', el).value, Number($('#rcnt', el).value) || 8, Number($('#rstep', el).value) || 3); save(); announceConflicts(); render(); toast(t('common.saved')); }; });
   });
 }
@@ -4071,7 +4076,7 @@ function financeSeries() {
 }
 function saveStreak() {
   const days = new Set((S.level && S.level.logs || []).map(l => l.date));
-  let n = 0, d = todayISO();
+  let n = 0, d = localDay();
   if (!days.has(d)) d = addDays(d, -1);
   while (days.has(d) && n < 400) { n++; d = addDays(d, -1); }
   return n;
@@ -4145,7 +4150,7 @@ function renderLevel() {
 function logSaving(note, amount, goalId) {
   ensureExtras();
   const n = Math.max(0, Number(amount) || 0);
-  S.level.logs.push({ id: uid(), note: note || t('lvl.log'), amount: n, date: todayISO(), goalId: goalId || '' });
+  S.level.logs.push({ id: uid(), note: note || t('lvl.log'), amount: n, date: localDay(), goalId: goalId || '' });
   S.level.xp = (S.level.xp || 0) + 10 + Math.round(n);
   if (goalId) { const g = S.level.goals.find(x => x.id === goalId); if (g) g.saved = (Number(g.saved) || 0) + n; }
   save();
@@ -4194,7 +4199,7 @@ async function revealPlaces(lat, lon, mode) {
 function openPlaceSheet(list, mode, lat, lon) {
   const cards = list.length ? list.map((p, i) => `<div class="card"><b>${esc(p.name)}</b>${mode === 'test' ? `<div class="row gap" style="margin-top:8px"><button class="btn sm" data-up="1" data-i="${i}">${esc(t('lvl.up'))}</button><button class="btn sm" data-up="0" data-i="${i}">${esc(t('lvl.down'))}</button></div>` : ''}${p.website ? `<p class="small"><a href="${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></p>` : ''}${p.socials ? `<p class="small">${esc(p.socials)}</p>` : ''}${p.deal && p.deal.text ? `<div class="deal"><span class="tag">${esc(t('lvl.sponsored'))}</span><p>${esc(p.deal.text)}</p>${mode === 'check' ? `<button class="btn sm" data-use="${i}">${esc(t('lvl.used'))}</button>` : ''}</div>` : ''}</div>`).join('') : `<p class="empty">${esc(t('lvl.none'))}</p>`;
   openSheet(`<h2>${esc(t(mode === 'test' ? 'lvl.nearby' : 'lvl.near'))}</h2>${cards}`, el => {
-    el.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.use)]; if (!p) return; const saving = p.deal && Number(p.deal.saving) || 0; logSaving(p.name, saving, ''); S.level.checkins.unshift({ id: uid(), name: p.name, at: todayISO(), deal: p.deal && p.deal.text || '' }); save(); closeSheet(true); toast(t('lvl.savedDeal')); render(); }; });
+    el.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.use)]; if (!p) return; const saving = p.deal && Number(p.deal.saving) || 0; logSaving(p.name, saving, ''); S.level.checkins.unshift({ id: uid(), name: p.name, at: localDay(), deal: p.deal && p.deal.text || '' }); save(); closeSheet(true); toast(t('lvl.savedDeal')); render(); }; });
     el.querySelectorAll('[data-up]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.i)]; if (!p) return; ensureExtras(); S.level.feedback.push({ id: uid(), name: p.name, up: btn.dataset.up === '1', at: new Date().toISOString(), lat, lon, source: p.source || '' }); save(); toast(t('lvl.thanks')); }; });
   });
 }
