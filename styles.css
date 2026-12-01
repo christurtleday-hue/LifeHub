@@ -400,9 +400,10 @@ html.can-drop .home-drop{display:block}
 .safebadge.blocked{background:var(--red-soft);color:var(--red)}
 .safer{margin:0 0 14px;padding-inline-start:1.2rem}
 .safer li{margin:6px 0}
-.clockline{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:calc(100% - 32px);margin:0 16px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);text-align:start}
-.clockline b{font-size:1.45rem;font-weight:800;letter-spacing:-.02em}
-.clockline span{color:var(--muted);font-size:.82rem}
+.clockline{display:flex;align-items:center;justify-content:space-between;gap:8px;width:calc(100% - 32px);margin:0 16px 12px;padding:10px 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);text-align:start}
+.clockline b{font-size:1.45rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap;flex:none}
+.clockline span{color:var(--muted);font-size:.82rem;min-width:0;text-align:end;overflow-wrap:anywhere}
+[data-zone-clock]{white-space:nowrap;flex:none}
 .fin-svg{width:100%;height:140px;display:block}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.82rem;color:var(--muted);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:4px}
