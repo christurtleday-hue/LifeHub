@@ -321,8 +321,11 @@ img{image-rendering:auto}
 html.fast img{image-rendering:high-quality}
 
 /* calendar & location */
-.cal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
-.cal-nav b{flex:1;text-align:center;font-size:1.05rem}
+.cal-nav{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.cal-nav>.iconbtn{flex:none}
+.cal-nav>b,.cal-nav>.linkbtn{flex:1;min-width:0;text-align:center;font-size:1.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-nav>.linkbtn b{font-size:inherit}
+.cal-today{flex:none;max-width:46%;min-height:44px;padding:0 10px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--shadow);color:var(--text);font-weight:750;font-size:.82rem;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal-dow{text-align:center;font-size:.72rem;font-weight:800;color:var(--muted);padding:2px 0 6px}
 .cal-day{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:4px 3px;text-align:start;display:flex;flex-direction:column;gap:3px}

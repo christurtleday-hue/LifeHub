@@ -2394,7 +2394,7 @@ function monthLabel(iso) { const [y, m] = iso.split('-').map(Number); return new
 function navRow(label, mode, iso) {
   const step = mode === 'month' ? ['data-m="-1"', 'data-m="1"'] : mode === 'day' ? ['data-d="-1"', 'data-d="1"'] : ['data-d="-7"', 'data-d="7"'];
   const mid = iso ? `<button class="linkbtn" data-act="calDay" data-d="${iso}"><b>${esc(label)}</b></button>` : `<b>${esc(label)}</b>`;
-  return `<div class="cal-nav"><button class="iconbtn" data-act="calNav" ${step[0]} aria-label="${esc(t('cal.prev'))}">${ic('back')}</button>${mid}<button class="iconbtn" data-act="calNav" data-today="1" aria-label="${esc(t('cal.today'))}">${esc(t('cal.today'))}</button><button class="iconbtn" data-act="calNav" ${step[1]} aria-label="${esc(t('cal.next'))}">${ic('chev')}</button></div>`;
+  return `<div class="cal-nav"><button class="iconbtn" data-act="calNav" ${step[0]} aria-label="${esc(t('cal.prev'))}">${ic('back')}</button>${mid}<button class="cal-today" data-act="calNav" data-today="1" aria-label="${esc(t('cal.today'))}">${esc(t('cal.today'))}</button><button class="iconbtn" data-act="calNav" ${step[1]} aria-label="${esc(t('cal.next'))}">${ic('chev')}</button></div>`;
 }
 function dayCell(d, day, today, budgetOnly) {
   if (!d) return '<span class="cal-day" style="visibility:hidden"></span>';
@@ -3819,7 +3819,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
