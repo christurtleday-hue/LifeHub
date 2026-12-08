@@ -3817,7 +3817,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4139,13 +4139,13 @@ function renderLevel() {
     }).join('')}<p class="small muted">${esc(t('lvl.premPack'))}</p></div>
     <div class="card"><b>${esc(t('lvl.theme'))}</b><div class="row gap" style="margin-top:8px"><button class="btn sm" data-act="lvlTheme" data-id="classic">${esc(t('lvl.themeFree'))}</button><button class="btn sm" data-act="lvlTheme" data-id="aurora">${esc(t('lvl.themePrem'))}${isPremium() ? '' : ' · ' + esc(t('common.premium'))}</button></div></div>
     <div class="card"><label class="row between"><span><b>${esc(t('lvl.test'))}</b></span><span class="switch"><input type="checkbox" data-change="testPlaces" ${S.settings.testPlaces ? 'checked' : ''}><i></i></span></label><p class="small muted" style="margin:8px 0 0">${esc(t('lvl.testSub'))}</p></div>
-    ${S.settings.testPlaces ? '<div id="lvlPlaces"></div>' : `<button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>`}
+    ${S.settings.testPlaces ? '<div id="lvlMapSlot"></div><div id="lvlPlaces"></div>' : `<button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>`}
     ${(S.level.feedback || []).length ? `<button class="btn full" data-act="exportFeedback" style="margin-top:8px">${esc(t('lvl.export'))}</button>` : ''}
     ${(S.level.checkins || []).length ? `<div class="sec-h"><h2>${esc(t('lvl.history'))}</h2></div><div class="list">${S.level.checkins.slice(0, 8).map(c => `<div class="li"><span class="grow"><b>${esc(c.name)}</b><span>${esc(c.at || '')}</span></span></div>`).join('')}</div>` : ''}`;
   return { html: screen({ title: t('lvl.title'), back: '#/home', body, screen: 'levelup' }), after() {
     const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; toast(t('common.saved')); render(); };
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
-    if (S.settings.testPlaces) { paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
+    if (S.settings.testPlaces) { cleanupFn = destroyPlacesMap; paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
   } };
 }
 function logSaving(note, amount, goalId) {
@@ -4177,6 +4177,9 @@ let nearbyToken = 0;
 let nearbyBusy = false;
 let nearbyShown = [];
 let nearbyStatus = '';
+let nearbyHere = null;
+let mapGen = 0;
+let placesMapP = null;
 let osmMem = null;
 function readOsmCache() {
   if (osmMem && Array.isArray(osmMem.rows) && isFinite(osmMem.lat) && isFinite(osmMem.lon)) return osmMem;
@@ -4213,10 +4216,11 @@ function startNearbyWatch() {
   if (!navigator.geolocation) { paintNearby([], 'denied'); return; }
   if (nearbyWatch) return;
   nearbyWatch = navigator.geolocation.watchPosition(pos => {
-    handleNearbyFix(pos && pos.coords && pos.coords.latitude, pos && pos.coords && pos.coords.longitude);
+    const c = pos && pos.coords;
+    handleNearbyFix(c && c.latitude, c && c.longitude, c && c.accuracy);
   }, err => {
     if (!onLevelRoute() || !S || !S.settings || !S.settings.testPlaces) return;
-    if (err && err.code === 1) paintNearby([], 'denied');
+    if (err && err.code === 1) { nearbyHere = null; paintNearby([], 'denied'); }
     else paintNearby(nearbyShown, 'loc');
   }, { enableHighAccuracy: false, maximumAge: 300000, timeout: 20000 });
 }
@@ -4279,10 +4283,12 @@ async function showMerged(lat, lon, osmRows, status) {
   }).sort((a, b) => (a.dist || 0) - (b.dist || 0)).slice(0, 20);
   paintNearby(curated.concat(osm).slice(0, 24), status);
 }
-async function handleNearbyFix(rawLat, rawLon) {
+async function handleNearbyFix(rawLat, rawLon, accuracy) {
   if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
   const lat = roundCoord(rawLat), lon = roundCoord(rawLon);
   if (!isFinite(lat) || !isFinite(lon)) return;
+  const acc = Number(accuracy);
+  nearbyHere = { lat, lon, accuracy: isFinite(acc) ? acc : 0 };
   const cache = readOsmCache();
   const moved = !cache || haversine({ lat: cache.lat, lon: cache.lon }, { lat, lon }) > 150;
   const stale = !cache || Date.now() - Number(cache.t) >= 5 * 60 * 1000;
@@ -4314,27 +4320,83 @@ function nearbyNote(status, count) {
   if (!count) return t('lvl.noneNearby');
   return '';
 }
+function placePopup(p) {
+  const dist = isFinite(p.dist) ? '<p class="small muted">' + esc(t('lvl.away', { n: Math.max(0, Math.round(p.dist)) })) + '</p>' : '';
+  const deal = p.deal && p.deal.text ? '<span>' + esc(p.deal.text) + '</span>' : '';
+  const sponsored = p.source === 'list' ? '<p class="small"><span class="tag">' + esc(t('lvl.sponsored')) + '</span>' + deal + '</p>' : '';
+  return '<div class="lvl-pop"><b>' + esc(p.name) + '</b>' + dist + sponsored + '<button type="button" class="btn sm primary" data-check="' + esc(p.id) + '">' + esc(t('lvl.check')) + '</button></div>';
+}
+function loadPlacesMap() {
+  if (window.LifeHubMap) return Promise.resolve(window.LifeHubMap);
+  if (placesMapP) return placesMapP;
+  placesMapP = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = './places-map.js';
+    s.onload = () => window.LifeHubMap ? res(window.LifeHubMap) : rej(new Error('map'));
+    s.onerror = () => rej(new Error('map'));
+    document.head.appendChild(s);
+  }).catch(err => { placesMapP = null; throw err; });
+  return placesMapP;
+}
+function destroyPlacesMap() {
+  mapGen++;
+  if (window.LifeHubMap && window.LifeHubMap.destroy) {
+    try { window.LifeHubMap.destroy(); } catch (e) {}
+  }
+}
+function syncPlacesMap() {
+  const slot = document.getElementById('lvlMapSlot');
+  if (!slot || document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces || !nearbyHere || !isFinite(nearbyHere.lat) || !isFinite(nearbyHere.lon)) {
+    destroyPlacesMap();
+    return;
+  }
+  const gen = mapGen;
+  const here = { lat: nearbyHere.lat, lon: nearbyHere.lon, accuracy: nearbyHere.accuracy };
+  const places = nearbyShown.slice();
+  const offline = navigator.onLine === false;
+  loadPlacesMap().then(api => {
+    if (gen !== mapGen || document.hidden || !document.getElementById('lvlMapSlot')) return;
+    return api.sync({
+      slot: document.getElementById('lvlMapSlot'),
+      here: here,
+      places: places,
+      offline: offline,
+      mapLabel: t('lvl.map'),
+      recenterLabel: t('lvl.recenter'),
+      tileMsg: t('lvl.mapTiles'),
+      offlineMsg: t('lvl.mapOffline'),
+      popupHTML: placePopup,
+      onCheckIn: id => A.placeCheck({ dataset: { id: id } })
+    });
+  }).catch(() => {
+    if (gen !== mapGen || document.hidden) return;
+    const s = document.getElementById('lvlMapSlot');
+    if (s) s.innerHTML = '<p class="small muted lvl-map-note">' + esc(t('lvl.mapTiles')) + '</p>';
+  });
+}
 function paintNearby(rows, status) {
   const list = Array.isArray(rows) ? rows : [];
   nearbyShown = list;
   nearbyStatus = status || '';
   const box = document.getElementById('lvlPlaces');
-  if (!box) return;
+  if (!box) { destroyPlacesMap(); return; }
   const sig = nearbyStatus + '\n' + list.map(r => r.id + ':' + Math.round(r.dist || 0)).join('|');
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  const note = nearbyNote(nearbyStatus, list.length);
-  const items = list.map(p => {
-    const bits = [];
-    if (isFinite(p.dist)) bits.push('<span>' + esc(t('lvl.away', { n: Math.max(0, Math.round(p.dist)) })) + '</span>');
-    if (p.deal && p.deal.text) bits.push('<span class="deal"><span class="tag">' + esc(t('lvl.sponsored')) + '</span><span>' + esc(p.deal.text) + '</span></span>');
-    return '<button type="button" class="li" data-act="placeCheck" data-id="' + esc(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b>' + bits.join('') + '</span></button>';
-  }).join('');
-  const parts = [];
-  if (note) parts.push('<p class="small muted">' + esc(note) + '</p>');
-  if (items) parts.push('<div class="list">' + items + '</div>');
-  parts.push('<p class="osm-credit small muted"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">' + esc(t('lvl.osm')) + '</a></p>');
-  box.innerHTML = parts.join('');
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    const note = nearbyNote(nearbyStatus, list.length);
+    const items = list.map(p => {
+      const bits = [];
+      if (isFinite(p.dist)) bits.push('<span>' + esc(t('lvl.away', { n: Math.max(0, Math.round(p.dist)) })) + '</span>');
+      if (p.deal && p.deal.text) bits.push('<span class="deal"><span class="tag">' + esc(t('lvl.sponsored')) + '</span><span>' + esc(p.deal.text) + '</span></span>');
+      return '<button type="button" class="li" data-act="placeCheck" data-id="' + esc(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b>' + bits.join('') + '</span></button>';
+    }).join('');
+    const parts = [];
+    if (note) parts.push('<p class="small muted">' + esc(note) + '</p>');
+    if (items) parts.push('<div class="list">' + items + '</div>');
+    parts.push('<p class="osm-credit small muted"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">' + esc(t('lvl.osm')) + '</a></p>');
+    box.innerHTML = parts.join('');
+  }
+  syncPlacesMap();
 }
 async function revealPlaces(lat, lon, mode) {
   const biz = await loadBusinesses();
@@ -4762,11 +4824,12 @@ setInterval(() => {
 }, 10000);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); stopNearbyWatch(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); stopNearbyWatch(); destroyPlacesMap(); return; }
   if (unlocked && S && S.settings.lockMinutes > 0 && hiddenAt && Date.now() - hiddenAt > S.settings.lockMinutes * 60000) { lock(); return; }
   wakeRefresh();
   watchTravel();
   startNearbyWatch();
+  if (onLevelRoute() && unlocked && S && S.settings && S.settings.testPlaces) syncPlacesMap();
 });
 
 function initialLang() {

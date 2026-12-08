@@ -418,3 +418,27 @@ html.can-drop .home-drop{display:block}
 .li .grow span.deal{overflow:visible;white-space:normal;color:var(--text)}
 .lvl-aurora{background:linear-gradient(180deg,#f4f0ff,#fff)}
 html[data-theme=dark] .lvl-aurora{background:linear-gradient(180deg,#1b1430,#141a25)}
+.lvl-map{position:relative;height:240px;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin:0 0 12px;background:var(--card2)}
+.lvl-map-canvas{position:absolute;inset:0}
+.lvl-recenter{position:absolute;z-index:5;top:8px;right:8px;min-height:36px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:750;font-size:.82rem;box-shadow:var(--shadow)}
+.lvl-map-fallback{position:absolute;z-index:6;left:8px;right:8px;bottom:28px;margin:0;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);color:var(--text)}
+.lvl-map-note{margin:0 0 12px}
+.leaflet-div-icon.lvl-pin,.leaflet-div-icon.lvl-you{background:transparent;border:0}
+.lvl-map .maplibregl-canvas,.lvl-map .maplibregl-canvas-container{pointer-events:none}
+.lvl-pin span{display:block;width:18px;height:18px;margin:0;border-radius:50%;background:#2557d6;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.45)}
+.lvl-pin.sponsored span{border-radius:5px;background:#a85b06}
+.lvl-you-dot{--pulse:rgba(214,31,31,.55);display:block;width:14px;height:14px;margin:2px;border-radius:50%;background:#d61f1f;border:2px solid #fff;box-shadow:0 0 0 0 var(--pulse);animation:lvl-pulse 1.8s ease-out infinite}
+html[data-theme=dark] .lvl-you-dot{--pulse:rgba(255,90,90,.55);background:#ff5a5a}
+@keyframes lvl-pulse{0%{box-shadow:0 0 0 0 var(--pulse)}70%{box-shadow:0 0 0 12px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.lvl-you-dot{animation:none}}
+.lvl-pop b{display:block}
+.lvl-pop p{margin:4px 0}
+.lvl-pop .btn{width:100%;margin-top:8px}
+.leaflet-popup-content-wrapper{border-radius:14px}
+.leaflet-popup-tip{border-radius:2px}
+html[data-theme=dark] .leaflet-popup-content-wrapper,html[data-theme=dark] .leaflet-popup-tip{background:var(--card);color:var(--text)}
+html[data-theme=dark] .leaflet-popup-close-button{color:var(--text)}
+html[data-theme=dark] .leaflet-control-attribution{background:rgba(20,26,37,.9);color:#c5d0e0}
+html[data-theme=dark] .leaflet-control-attribution a{color:#9eb6ff}
+html[data-theme=dark] .lvl-pin span{background:#7aa0ff}
+html[data-theme=dark] .lvl-pin.sponsored span{background:#ffb547}
