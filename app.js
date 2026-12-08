@@ -3817,7 +3817,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4139,13 +4139,17 @@ function renderLevel() {
     }).join('')}<p class="small muted">${esc(t('lvl.premPack'))}</p></div>
     <div class="card"><b>${esc(t('lvl.theme'))}</b><div class="row gap" style="margin-top:8px"><button class="btn sm" data-act="lvlTheme" data-id="classic">${esc(t('lvl.themeFree'))}</button><button class="btn sm" data-act="lvlTheme" data-id="aurora">${esc(t('lvl.themePrem'))}${isPremium() ? '' : ' · ' + esc(t('common.premium'))}</button></div></div>
     <div class="card"><label class="row between"><span><b>${esc(t('lvl.test'))}</b></span><span class="switch"><input type="checkbox" data-change="testPlaces" ${S.settings.testPlaces ? 'checked' : ''}><i></i></span></label><p class="small muted" style="margin:8px 0 0">${esc(t('lvl.testSub'))}</p></div>
-    ${S.settings.testPlaces ? '<div id="lvlMapSlot"></div><div id="lvlPlaces"></div>' : `<button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>`}
+    ${S.settings.testPlaces ? '<div id="lvlMapSlot"></div>' : `<button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>`}
+    <div class="card" id="friendsPanel"></div>
+    ${S.settings.testPlaces ? '<div id="lvlPlaces"></div>' : ''}
     ${(S.level.feedback || []).length ? `<button class="btn full" data-act="exportFeedback" style="margin-top:8px">${esc(t('lvl.export'))}</button>` : ''}
     ${(S.level.checkins || []).length ? `<div class="sec-h"><h2>${esc(t('lvl.history'))}</h2></div><div class="list">${S.level.checkins.slice(0, 8).map(c => `<div class="li"><span class="grow"><b>${esc(c.name)}</b><span>${esc(c.at || '')}</span></span></div>`).join('')}</div>` : ''}`;
   return { html: screen({ title: t('lvl.title'), back: '#/home', body, screen: 'levelup' }), after() {
     const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; toast(t('common.saved')); render(); };
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
-    if (S.settings.testPlaces) { cleanupFn = destroyPlacesMap; paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
+    cleanupFn = () => { destroyPlacesMap(); unmountFriends(); };
+    mountFriendsPanel();
+    if (S.settings.testPlaces) { paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
   } };
 }
 function logSaving(note, amount, goalId) {
@@ -4206,14 +4210,20 @@ function stopNearbyWatch() {
     try { navigator.geolocation.clearWatch(nearbyWatch); } catch (e) {}
   }
   nearbyWatch = 0;
+  if (window.LifeHubFriends) LifeHubFriends.setExternalFix(false);
 }
 function onLevelRoute() {
   const path = ((location.hash || '#/home').slice(1) || '/home').split('?')[0];
   return path === '/levelup';
 }
 function startNearbyWatch() {
-  if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
-  if (!navigator.geolocation) { paintNearby([], 'denied'); return; }
+  const watching = !document.hidden && onLevelRoute() && unlocked && S && S.settings && S.settings.testPlaces && navigator.geolocation;
+  if (window.LifeHubFriends) LifeHubFriends.setExternalFix(!!watching);
+  if (!watching) {
+    if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
+    paintNearby([], 'denied');
+    return;
+  }
   if (nearbyWatch) return;
   nearbyWatch = navigator.geolocation.watchPosition(pos => {
     const c = pos && pos.coords;
@@ -4289,6 +4299,7 @@ async function handleNearbyFix(rawLat, rawLon, accuracy) {
   if (!isFinite(lat) || !isFinite(lon)) return;
   const acc = Number(accuracy);
   nearbyHere = { lat, lon, accuracy: isFinite(acc) ? acc : 0 };
+  if (window.LifeHubFriends) LifeHubFriends.noteFix(lat, lon);
   const cache = readOsmCache();
   const moved = !cache || haversine({ lat: cache.lat, lon: cache.lon }, { lat, lon }) > 150;
   const stale = !cache || Date.now() - Number(cache.t) >= 5 * 60 * 1000;
@@ -4325,6 +4336,76 @@ function placePopup(p) {
   const deal = p.deal && p.deal.text ? '<span>' + esc(p.deal.text) + '</span>' : '';
   const sponsored = p.source === 'list' ? '<p class="small"><span class="tag">' + esc(t('lvl.sponsored')) + '</span>' + deal + '</p>' : '';
   return '<div class="lvl-pop"><b>' + esc(p.name) + '</b>' + dist + sponsored + '<button type="button" class="btn sm primary" data-check="' + esc(p.id) + '">' + esc(t('lvl.check')) + '</button></div>';
+}
+let friendPins = [];
+function friendMarkers() {
+  const core = window.LifeHubFriendsCore;
+  const now = Date.now();
+  return (friendPins || []).map(f => {
+    const lat = roundCoord(f.lat), lng = roundCoord(f.lng);
+    if (!f || !isFinite(lat) || !isFinite(lng)) return null;
+    const ago = core ? core.updatedAgo(f.updatedAt, now) : { key: 'fr.agoNow', n: 0 };
+    const name = f.name || '';
+    return {
+      id: String(f.id || name),
+      name: name,
+      lat: lat,
+      lng: lng,
+      updatedAt: f.updatedAt || '',
+      initials: core ? core.initials(name) : '?',
+      color: core ? core.color(String(f.id || name)) : '#0f766e',
+      popup: '<div class="lvl-pop"><b>' + esc(name) + '</b><p class="small muted">' + esc(t(ago.key, { n: ago.n })) + '</p></div>'
+    };
+  }).filter(Boolean);
+}
+function loadScriptOnce(src, ready) {
+  return new Promise((resolve, reject) => {
+    if (ready()) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => ready() ? resolve() : reject(new Error('friends'));
+    s.onerror = () => reject(new Error('friends'));
+    document.head.appendChild(s);
+  });
+}
+let friendsP = null;
+function loadFriends() {
+  if (window.LifeHubFriends) return Promise.resolve(window.LifeHubFriends);
+  if (friendsP) return friendsP;
+  friendsP = loadScriptOnce('./friends-core.js', () => window.LifeHubFriendsCore)
+    .then(() => loadScriptOnce('./friends.js', () => window.LifeHubFriends))
+    .then(() => window.LifeHubFriends)
+    .catch(err => { friendsP = null; throw err; });
+  return friendsP;
+}
+function unmountFriends() {
+  if (window.LifeHubFriends) {
+    try { LifeHubFriends.unmount(); } catch (e) {}
+  }
+}
+function mountFriendsPanel() {
+  const root = document.getElementById('friendsPanel');
+  if (!root) return;
+  loadFriends().then(api => {
+    const slot = document.getElementById('friendsPanel');
+    if (!slot || !onLevelRoute()) return;
+    api.mount({
+      root: slot,
+      t: t,
+      esc: esc,
+      toast: toast,
+      confirm: confirmSheet,
+      onLocations: rows => {
+        friendPins = Array.isArray(rows) ? rows : [];
+        if (onLevelRoute() && S && S.settings && S.settings.testPlaces && !document.hidden) syncPlacesMap();
+      }
+    });
+    if (nearbyWatch) api.setExternalFix(true);
+    if (nearbyHere) api.noteFix(nearbyHere.lat, nearbyHere.lon);
+  }).catch(() => {
+    const slot = document.getElementById('friendsPanel');
+    if (slot) slot.innerHTML = '<p class="small muted">' + esc(t('fr.down')) + '</p>';
+  });
 }
 function loadPlacesMap() {
   if (window.LifeHubMap) return Promise.resolve(window.LifeHubMap);
@@ -4365,6 +4446,7 @@ function syncPlacesMap() {
       recenterLabel: t('lvl.recenter'),
       tileMsg: t('lvl.mapTiles'),
       offlineMsg: t('lvl.mapOffline'),
+      friends: friendMarkers(),
       popupHTML: placePopup,
       onCheckIn: id => A.placeCheck({ dataset: { id: id } })
     });
@@ -4642,6 +4724,13 @@ function wipeForNewProfile() {
 async function wipeAllData() {
   const ok = await confirmSheet(t('set.deleteDeviceAsk'), t('set.deleteDeviceBody'), t('set.deleteDevice'), true);
   if (!ok) return;
+  try {
+    const raw = localStorage.getItem('lifehub.friends');
+    if (raw) {
+      const api = window.LifeHubFriends || await loadFriends();
+      if (api && api.forgetServer) await api.forgetServer();
+    }
+  } catch (e) {}
   try { localStorage.clear(); } catch (e) {}
   try { sessionStorage.clear(); } catch (e) {}
   try {
@@ -4824,11 +4913,12 @@ setInterval(() => {
 }, 10000);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); stopNearbyWatch(); destroyPlacesMap(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); if (window.LifeHubFriends) LifeHubFriends.pause(); stopNearbyWatch(); destroyPlacesMap(); return; }
   if (unlocked && S && S.settings.lockMinutes > 0 && hiddenAt && Date.now() - hiddenAt > S.settings.lockMinutes * 60000) { lock(); return; }
   wakeRefresh();
   watchTravel();
   startNearbyWatch();
+  if (window.LifeHubFriends && onLevelRoute()) LifeHubFriends.resume();
   if (onLevelRoute() && unlocked && S && S.settings && S.settings.testPlaces) syncPlacesMap();
 });
 

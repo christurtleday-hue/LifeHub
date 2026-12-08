@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Fail when app.js or safety.js still shows a user-facing phrase outside t(),
+/* Fail when app.js, safety.js, or friends.js still shows a user-facing phrase outside t(),
    or when a language file is missing a key from lang/en.json.
    Legal pages, the manifest, and the noscript line stay English on purpose. */
 import fs from 'fs';
@@ -95,7 +95,7 @@ function scan(file) {
 
 function usedKeys() {
   const keys = [];
-  for (const file of ['app.js', 'safety.js']) {
+  for (const file of ['app.js', 'safety.js', 'friends.js']) {
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     const re = /(?<![A-Za-z0-9_$])[tL]\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1/g;
     let m;
@@ -129,7 +129,7 @@ function checkKeys(used) {
   return badHits;
 }
 
-const literals = [...scan('app.js'), ...scan('safety.js')];
+const literals = [...scan('app.js'), ...scan('safety.js'), ...scan('friends.js')];
 const keys = checkKeys(usedKeys());
 if (literals.length) {
   console.error('User-facing strings not passed through t() or L():');

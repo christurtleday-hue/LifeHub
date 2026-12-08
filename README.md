@@ -36,7 +36,7 @@ The app is served at `https://lifehubapp.app/`. Paths in the app, manifest and s
 - Full backup: Settings > Export / Import (JSON)
 
 ## Demo-only parts
-Bank linking, balances, transfers and tap-to-pay (incl. the $0.01 fee) are simulated. Scheduled payments are calendar reminders only. Chat replies and calls are simulated. Social counts and feeds are samples. Google, Outlook and Apple calendar linking is a demo (sample events, no real account). Google/Apple sign-in is simulated. Shared contact locations are simulated pins. Labels in the app make all of this clear.
+Bank linking, balances, transfers and tap-to-pay (incl. the $0.01 fee) are simulated. Scheduled payments are calendar reminders only. Chat replies and calls are simulated. Social counts and feeds are samples. Google, Outlook and Apple calendar linking is a demo (sample events, no real account). Google/Apple sign-in is simulated. Shared contact locations on the Premium location screen are simulated pins. Labels in the app make all of this clear. Level Up test mode has a separate, optional Friends panel: sharing is off until you turn it on, and accepted friends then see an approximate location only while that screen is open.
 
 ## Plans (v1.4)
 - **Budget planner** (Banking): categories, a monthly view with progress, up to 3 savings goals, a spending chart, 50/30/20 and zero-based templates, and recurring bills that show on the calendar. Amounts use the currency detected from the device locale (Settings → Region & currency). Changing it re-labels numbers and does not convert them. Premium adds unlimited goals, a debt payoff planner, CSV import and export, six-month trends, a pace forecast, rollover and a custom alert level. Locked tools stay visible with a Premium badge.

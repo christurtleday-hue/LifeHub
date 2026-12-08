@@ -423,7 +423,17 @@ html[data-theme=dark] .lvl-aurora{background:linear-gradient(180deg,#1b1430,#141
 .lvl-recenter{position:absolute;z-index:5;top:8px;right:8px;min-height:36px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:750;font-size:.82rem;box-shadow:var(--shadow)}
 .lvl-map-fallback{position:absolute;z-index:6;left:8px;right:8px;bottom:28px;margin:0;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);color:var(--text)}
 .lvl-map-note{margin:0 0 12px}
-.leaflet-div-icon.lvl-pin,.leaflet-div-icon.lvl-you{background:transparent;border:0}
+.leaflet-div-icon.lvl-pin,.leaflet-div-icon.lvl-you,.leaflet-div-icon.lvl-friend{background:transparent;border:0}
+.lvl-friend-dot{display:flex;align-items:center;justify-content:center;width:32px;height:32px;margin:0 auto;border-radius:50%;color:#fff;font-weight:800;font-size:.72rem;line-height:1;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.45)}
+.lvl-friend-name{display:block;max-width:76px;margin:2px auto 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:.68rem;font-weight:750;line-height:1.2;background:color-mix(in srgb,var(--card) 92%,transparent);color:var(--text);border-radius:8px;padding:1px 4px;border:1px solid var(--line)}
+.fr-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.35rem;font-weight:800;letter-spacing:.06em;margin:4px 0;overflow-wrap:anywhere}
+.fr-actions,.fr-dur{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.fr-person{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.fr-person b{min-width:0;overflow-wrap:anywhere}
+.fr-sec{margin-top:12px}
+.fr-share{margin-top:12px}
+.fr-dur .btn[aria-pressed="true"]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}
+#frErr:empty,#frStatus:empty{display:none}
 .lvl-map .maplibregl-canvas,.lvl-map .maplibregl-canvas-container{pointer-events:none}
 .lvl-pin span{display:block;width:18px;height:18px;margin:0;border-radius:50%;background:#2557d6;border:2px solid #fff;box-shadow:0 1px 4px rgba(16,24,40,.45)}
 .lvl-pin.sponsored span{border-radius:5px;background:#a85b06}

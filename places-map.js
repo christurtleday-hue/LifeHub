@@ -12,6 +12,7 @@
   let glLayer = null;
   let tileUrl = '';
   let pinLayer = null;
+  let friendLayer = null;
   let userDot = null;
   let userCircle = null;
   let themeObs = null;
@@ -19,6 +20,7 @@
   let sig = '';
   let here = null;
   let places = [];
+  let friends = [];
   let checkInFn = null;
   let popupFn = null;
   let anyTile = false;
@@ -82,6 +84,22 @@ function loadMapStack() {
   }
   function userIcon() {
     return L.divIcon({ className: 'lvl-you', html: '<span class="lvl-you-dot"></span>', iconSize: [18, 18], iconAnchor: [9, 9] });
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function friendIcon(f) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(f.color || '') ? f.color : '#0f766e';
+    const initials = escapeHtml(f.initials || '?');
+    const name = escapeHtml(f.name || '');
+    return L.divIcon({
+      className: 'lvl-friend',
+      html: '<span class="lvl-friend-dot" style="background:' + color + '">' + initials + '</span><span class="lvl-friend-name">' + name + '</span>',
+      iconSize: [76, 52],
+      iconAnchor: [38, 16]
+    });
   }
   function pinIcon(sponsored) {
     return L.divIcon({
@@ -198,8 +216,26 @@ function loadMapStack() {
       pinLayer.addLayer(marker);
     });
   }
+  function drawFriends() {
+    if (!map) return;
+    if (friendLayer) friendLayer.clearLayers();
+    else friendLayer = L.layerGroup().addTo(map);
+    (friends || []).forEach(f => {
+      const lat = Number(f.lat), lng = Number(f.lng);
+      if (!f || !isFinite(lat) || !isFinite(lng)) return;
+      const marker = L.marker([lat, lng], {
+        icon: friendIcon(f),
+        title: f.name || '',
+        alt: f.name || '',
+        zIndexOffset: 650
+      });
+      marker.bindPopup(f.popup || '', { maxWidth: 220, minWidth: 140, autoPanPadding: [12, 12] });
+      friendLayer.addLayer(marker);
+    });
+  }
   function placeSig() {
-    return here.lat + ',' + here.lon + '|' + (places || []).map(p => p.id).join('|');
+    const pals = (friends || []).map(f => (f.id || '') + '@' + f.lat + ',' + f.lng + '@' + (f.updatedAt || '')).join(';');
+    return here.lat + ',' + here.lon + '|' + (places || []).map(p => p.id).join('|') + '|' + pals;
   }
   function frame(force) {
     if (!map || !here) return;
@@ -208,6 +244,10 @@ function loadMapStack() {
     (places || []).forEach(p => {
       const lat = Number(p.lat), lon = Number(p.lon);
       if (isFinite(lat) && isFinite(lon)) pts.push([lat, lon]);
+    });
+    (friends || []).forEach(f => {
+      const lat = Number(f.lat), lng = Number(f.lng);
+      if (isFinite(lat) && isFinite(lng)) pts.push([lat, lng]);
     });
     if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 17, animate: false });
     else map.setView([here.lat, here.lon], 16, { animate: false });
@@ -237,6 +277,7 @@ function loadMapStack() {
       if (!slot || !slot.isConnected || !fix || !isFinite(fix.lat) || !isFinite(fix.lon)) return;
       here = { lat: fix.lat, lon: fix.lon, accuracy: Number(fix.accuracy) || 0 };
       places = Array.isArray(opts.places) ? opts.places : [];
+      friends = Array.isArray(opts.friends) ? opts.friends : [];
       const wrap = ensureDom(slot, opts.mapLabel || '');
       const btn = wrap.querySelector('.lvl-recenter');
       const canvas = wrap.querySelector('.lvl-map-canvas');
@@ -253,6 +294,7 @@ function loadMapStack() {
         glLayer = null;
         tileUrl = '';
         pinLayer = null;
+        friendLayer = null;
         userDot = null;
         userCircle = null;
         sig = '';
@@ -271,6 +313,7 @@ function loadMapStack() {
       if (next === sig) return;
       sig = next;
       drawPins();
+      drawFriends();
       if (!moved) frame(false);
       requestAnimationFrame(() => { if (map && token === op) map.invalidateSize(); });
     });
@@ -281,6 +324,7 @@ function loadMapStack() {
     sig = '';
     here = null;
     places = [];
+    friends = [];
     checkInFn = null;
     popupFn = null;
     moved = false;
@@ -292,6 +336,7 @@ function loadMapStack() {
     glLayer = null;
     tileUrl = '';
     pinLayer = null;
+    friendLayer = null;
     userDot = null;
     userCircle = null;
     const slot = document.getElementById('lvlMapSlot');
