@@ -413,5 +413,8 @@ html.can-drop .home-drop{display:block}
 .lvlbar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0}
 .lvlbar span{display:block;height:100%;background:#7c3aed}
 .deal{border:1px dashed var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.osm-credit{margin:0 2px 12px}
+.osm-credit a{text-decoration:underline}
+.li .grow span.deal{overflow:visible;white-space:normal;color:var(--text)}
 .lvl-aurora{background:linear-gradient(180deg,#f4f0ff,#fff)}
 html[data-theme=dark] .lvl-aurora{background:linear-gradient(180deg,#1b1430,#141a25)}

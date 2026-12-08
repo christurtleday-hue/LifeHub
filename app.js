@@ -1850,8 +1850,6 @@ function renderSettings() {
   <p class="footnote">${esc(t('set.safetyFoot'))}</p>
   <div class="sec-h"><h2>${esc(t('set.data'))}</h2></div>
   <div class="list"><a class="li" href="#/import">${ic('upload')}<span class="grow"><b>${esc(t('set.importHub'))}</b><span>${esc(t('set.importHubSub'))}</span></span>${ic('chev')}</a>
-  <label class="li"><span class="grow"><b>${esc(t('lvl.test'))}</b><span>${esc(t('lvl.testSub'))}</span></span><span class="switch"><input type="checkbox" data-change="testPlaces" ${s.testPlaces ? 'checked' : ''}><i></i></span></label>
-  ${s.testPlaces ? `<button class="li" data-act="exportFeedback">${ic('download')}<span class="grow"><b>${esc(t('lvl.export'))}</b></span></button>` : ''}
   <button class="li" data-act="exportData">${ic('download')}<span class="grow"><b>${esc(t('set.export'))}</b><span>${esc(t('set.exportSub'))}</span></span></button>
   <button class="li" data-act="importData">${ic('upload')}<span class="grow"><b>${esc(t('set.import'))}</b><span>${esc(t('set.importSub'))}</span></span></button>
   <button class="li" data-act="deleteProfile" style="color:var(--red)">${ic('trash')}<span class="grow"><b>${esc(t('set.deleteProfile'))}</b><span>${esc(t('set.deleteProfileSub'))}</span></span></button>
@@ -3819,7 +3817,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.3';
+const APP_VERSION = '1.7.4';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4140,11 +4138,14 @@ function renderLevel() {
       return `<div class="row between" style="margin-top:8px"><span>${esc(c.label)}${locked ? ' · ' + esc(t('common.premium')) : ''}</span>${done ? `<span class="tag">${esc(t('lvl.already'))}</span>` : `<button class="btn sm" data-act="lvlDone" data-id="${c.id}" ${locked ? 'data-locked="1"' : ''}>${esc(t('lvl.done'))}</button>`}</div>`;
     }).join('')}<p class="small muted">${esc(t('lvl.premPack'))}</p></div>
     <div class="card"><b>${esc(t('lvl.theme'))}</b><div class="row gap" style="margin-top:8px"><button class="btn sm" data-act="lvlTheme" data-id="classic">${esc(t('lvl.themeFree'))}</button><button class="btn sm" data-act="lvlTheme" data-id="aurora">${esc(t('lvl.themePrem'))}${isPremium() ? '' : ' · ' + esc(t('common.premium'))}</button></div></div>
-    <button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>
+    <div class="card"><label class="row between"><span><b>${esc(t('lvl.test'))}</b></span><span class="switch"><input type="checkbox" data-change="testPlaces" ${S.settings.testPlaces ? 'checked' : ''}><i></i></span></label><p class="small muted" style="margin:8px 0 0">${esc(t('lvl.testSub'))}</p></div>
+    ${S.settings.testPlaces ? '<div id="lvlPlaces"></div>' : `<button class="btn primary full" data-act="checkIn">${esc(t('lvl.check'))}</button>`}
+    ${(S.level.feedback || []).length ? `<button class="btn full" data-act="exportFeedback" style="margin-top:8px">${esc(t('lvl.export'))}</button>` : ''}
     ${(S.level.checkins || []).length ? `<div class="sec-h"><h2>${esc(t('lvl.history'))}</h2></div><div class="list">${S.level.checkins.slice(0, 8).map(c => `<div class="li"><span class="grow"><b>${esc(c.name)}</b><span>${esc(c.at || '')}</span></span></div>`).join('')}</div>` : ''}`;
   return { html: screen({ title: t('lvl.title'), back: '#/home', body, screen: 'levelup' }), after() {
     const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; toast(t('common.saved')); render(); };
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
+    if (S.settings.testPlaces) { paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
   } };
 }
 function logSaving(note, amount, goalId) {
@@ -4166,34 +4167,180 @@ async function loadBusinesses() {
   try { const res = await fetch('./businesses.json'); const j = await res.json(); bizCache = Array.isArray(j.businesses) ? j.businesses : []; } catch (e) { bizCache = []; }
   return bizCache;
 }
-function socialsFromTags(tags) {
-  return ['contact:facebook', 'contact:instagram', 'facebook', 'instagram', 'contact:twitter'].map(k => tags[k]).filter(Boolean).join(' · ');
+function roundCoord(n) {
+  const x = Number(n);
+  if (!isFinite(x)) return NaN;
+  return Math.round(x * 1000) / 1000;
 }
-async function overpassPlaces(lat, lon) {
-  const key = lat.toFixed(3) + ',' + lon.toFixed(3);
-  let cache = {};
-  try { cache = JSON.parse(sessionStorage.getItem('lh.osm') || '{}'); } catch (e) {}
-  if (cache[key] && Date.now() - cache[key].t < 10 * 60 * 1000) return cache[key].rows;
-  const last = Number(sessionStorage.getItem('lh.osmAt') || 0);
-  if (Date.now() - last < 90 * 1000) return (cache[key] && cache[key].rows) || [];
-  sessionStorage.setItem('lh.osmAt', String(Date.now()));
+let nearbyWatch = 0;
+let nearbyToken = 0;
+let nearbyBusy = false;
+let nearbyShown = [];
+let nearbyStatus = '';
+let osmMem = null;
+function readOsmCache() {
+  if (osmMem && Array.isArray(osmMem.rows) && isFinite(osmMem.lat) && isFinite(osmMem.lon)) return osmMem;
   try {
-    const q = `[out:json][timeout:8];node(around:120,${lat},${lon})["name"];out 8;`;
-    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: q });
-    if (!res.ok) return [];
+    const c = JSON.parse(localStorage.getItem('lh.osm.nearby') || 'null');
+    if (c && Array.isArray(c.rows) && isFinite(Number(c.lat)) && isFinite(Number(c.lon))) {
+      osmMem = { lat: Number(c.lat), lon: Number(c.lon), t: Number(c.t) || 0, rows: c.rows.slice(0, 20), err: c.err || '' };
+      return osmMem;
+    }
+  } catch (e) {}
+  return null;
+}
+function writeOsmCache(obj) {
+  const rows = (obj.rows || []).slice(0, 20).map(r => ({
+    id: String(r.id || ''), name: String(r.name || ''), lat: Number(r.lat), lon: Number(r.lon), source: 'osm'
+  })).filter(r => r.name && isFinite(r.lat) && isFinite(r.lon));
+  osmMem = { lat: roundCoord(obj.lat), lon: roundCoord(obj.lon), t: obj.t || Date.now(), rows, err: obj.err || '' };
+  try { localStorage.setItem('lh.osm.nearby', JSON.stringify(osmMem)); } catch (e) {}
+}
+function stopNearbyWatch() {
+  nearbyToken++;
+  nearbyBusy = false;
+  if (nearbyWatch && navigator.geolocation && navigator.geolocation.clearWatch) {
+    try { navigator.geolocation.clearWatch(nearbyWatch); } catch (e) {}
+  }
+  nearbyWatch = 0;
+}
+function onLevelRoute() {
+  const path = ((location.hash || '#/home').slice(1) || '/home').split('?')[0];
+  return path === '/levelup';
+}
+function startNearbyWatch() {
+  if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
+  if (!navigator.geolocation) { paintNearby([], 'denied'); return; }
+  if (nearbyWatch) return;
+  nearbyWatch = navigator.geolocation.watchPosition(pos => {
+    handleNearbyFix(pos && pos.coords && pos.coords.latitude, pos && pos.coords && pos.coords.longitude);
+  }, err => {
+    if (!onLevelRoute() || !S || !S.settings || !S.settings.testPlaces) return;
+    if (err && err.code === 1) paintNearby([], 'denied');
+    else paintNearby(nearbyShown, 'loc');
+  }, { enableHighAccuracy: false, maximumAge: 300000, timeout: 20000 });
+}
+function osmQuery(lat, lon) {
+  const around = '(around:300,' + lat + ',' + lon + ')';
+  const shop = '["shop"]' + around;
+  const amenity = '["amenity"~"^(cafe|restaurant|fast_food|bar|pub|bakery|pharmacy|fuel)$"]' + around;
+  return '[out:json][timeout:10];(node' + shop + ';way' + shop + ';node' + amenity + ';way' + amenity + ';);out center 20;';
+}
+async function fetchOverpass(lat, lon) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: osmQuery(lat, lon),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (!res.ok) throw new Error('overpass');
     const data = await res.json();
-    const rows = (data.elements || []).map(el => ({ id: 'osm-' + el.id, name: el.tags && el.tags.name, lat: el.lat, lon: el.lon, website: (el.tags && (el.tags.website || el.tags['contact:website'])) || '', socials: socialsFromTags(el.tags || {}), source: 'osm' })).filter(r => r.name).slice(0, 8);
-    cache[key] = { t: Date.now(), rows };
-    sessionStorage.setItem('lh.osm', JSON.stringify(cache));
-    return rows;
-  } catch (e) { return []; }
+    if (!data || !Array.isArray(data.elements)) throw new Error('overpass');
+    if (data.remark && !data.elements.length) throw new Error('overpass');
+    return data.elements.map(el => {
+      const tags = el.tags || {};
+      const name = tags.name;
+      const point = typeof el.lat === 'number' ? { lat: el.lat, lon: el.lon } : (el.center && typeof el.center.lat === 'number' ? el.center : null);
+      if (!name || !point) return null;
+      return { id: 'osm-' + (el.type || 'n') + '-' + el.id, name: String(name), lat: point.lat, lon: point.lon, source: 'osm' };
+    }).filter(Boolean).slice(0, 20);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function showMerged(lat, lon, osmRows, status) {
+  let biz = [];
+  try { biz = await loadBusinesses(); } catch (e) { biz = []; }
+  const here = { lat, lon };
+  const curated = biz.filter(b => {
+    const plat = Number(b.lat), plon = Number(b.lon);
+    return b && b.name && isFinite(plat) && isFinite(plon) && haversine(here, { lat: plat, lon: plon }) <= 300;
+  }).map(b => ({
+    id: 'biz-' + String(b.id || b.name),
+    name: String(b.name),
+    lat: Number(b.lat),
+    lon: Number(b.lon),
+    deal: b.deal || null,
+    source: 'list',
+    dist: haversine(here, { lat: Number(b.lat), lon: Number(b.lon) })
+  })).sort((a, b) => a.dist - b.dist);
+  const seen = new Set(curated.map(p => p.name.toLowerCase()));
+  const osm = (osmRows || []).map(p => {
+    const plat = Number(p.lat), plon = Number(p.lon);
+    return { id: String(p.id || p.name), name: String(p.name || ''), lat: plat, lon: plon, deal: null, source: 'osm', dist: isFinite(plat) && isFinite(plon) ? haversine(here, { lat: plat, lon: plon }) : NaN };
+  }).filter(p => {
+    const k = p.name.toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).sort((a, b) => (a.dist || 0) - (b.dist || 0)).slice(0, 20);
+  paintNearby(curated.concat(osm).slice(0, 24), status);
+}
+async function handleNearbyFix(rawLat, rawLon) {
+  if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
+  const lat = roundCoord(rawLat), lon = roundCoord(rawLon);
+  if (!isFinite(lat) || !isFinite(lon)) return;
+  const cache = readOsmCache();
+  const moved = !cache || haversine({ lat: cache.lat, lon: cache.lon }, { lat, lon }) > 150;
+  const stale = !cache || Date.now() - Number(cache.t) >= 5 * 60 * 1000;
+  if (!moved && !stale) {
+    showMerged(lat, lon, cache.rows, cache.err ? 'error' : (navigator.onLine === false ? 'offline' : 'ok'));
+    return;
+  }
+  if (nearbyBusy) return;
+  const keep = cache && !moved ? cache.rows : [];
+  if (navigator.onLine === false) { showMerged(lat, lon, keep, 'offline'); return; }
+  nearbyBusy = true;
+  const token = nearbyToken;
+  await showMerged(lat, lon, keep, keep.length ? 'ok' : 'loading');
+  let rows = keep;
+  let err = '';
+  try { rows = await fetchOverpass(lat, lon); } catch (e) { err = 'error'; rows = keep; }
+  if (token !== nearbyToken) return;
+  nearbyBusy = false;
+  if (document.hidden || !onLevelRoute() || !S || !S.settings || !S.settings.testPlaces) return;
+  writeOsmCache({ lat, lon, t: Date.now(), rows, err });
+  showMerged(lat, lon, rows, err || 'ok');
+}
+function nearbyNote(status, count) {
+  if (status === 'denied') return t('lvl.perm');
+  if (status === 'offline') return t('lvl.offline');
+  if (status === 'error') return t('lvl.osmErr');
+  if (status === 'loc') return t('lvl.locFail');
+  if (status === 'loading' && !count) return t('lvl.looking');
+  if (!count) return t('lvl.noneNearby');
+  return '';
+}
+function paintNearby(rows, status) {
+  const list = Array.isArray(rows) ? rows : [];
+  nearbyShown = list;
+  nearbyStatus = status || '';
+  const box = document.getElementById('lvlPlaces');
+  if (!box) return;
+  const sig = nearbyStatus + '\n' + list.map(r => r.id + ':' + Math.round(r.dist || 0)).join('|');
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  const note = nearbyNote(nearbyStatus, list.length);
+  const items = list.map(p => {
+    const bits = [];
+    if (isFinite(p.dist)) bits.push('<span>' + esc(t('lvl.away', { n: Math.max(0, Math.round(p.dist)) })) + '</span>');
+    if (p.deal && p.deal.text) bits.push('<span class="deal"><span class="tag">' + esc(t('lvl.sponsored')) + '</span><span>' + esc(p.deal.text) + '</span></span>');
+    return '<button type="button" class="li" data-act="placeCheck" data-id="' + esc(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b>' + bits.join('') + '</span></button>';
+  }).join('');
+  const parts = [];
+  if (note) parts.push('<p class="small muted">' + esc(note) + '</p>');
+  if (items) parts.push('<div class="list">' + items + '</div>');
+  parts.push('<p class="osm-credit small muted"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">' + esc(t('lvl.osm')) + '</a></p>');
+  box.innerHTML = parts.join('');
 }
 async function revealPlaces(lat, lon, mode) {
   const biz = await loadBusinesses();
   const near = biz.filter(b => haversine({ lat, lon }, { lat: Number(b.lat), lon: Number(b.lon) }) <= 100).map(b => ({ id: b.id, name: b.name, website: b.website || '', socials: Array.isArray(b.socials) ? b.socials.join(' · ') : (b.socials || ''), deal: b.deal || null, source: 'list' }));
-  const osm = mode === 'test' ? await Promise.race([overpassPlaces(lat, lon), new Promise(res => setTimeout(() => res([]), 3500))]) : [];
   const seen = new Set();
-  const list = near.concat(osm).filter(p => { const k = (p.name || '').toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+  const list = near.filter(p => { const k = (p.name || '').toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
   openPlaceSheet(list, mode, lat, lon);
 }
 function openPlaceSheet(list, mode, lat, lon) {
@@ -4202,25 +4349,6 @@ function openPlaceSheet(list, mode, lat, lon) {
     el.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.use)]; if (!p) return; const saving = p.deal && Number(p.deal.saving) || 0; logSaving(p.name, saving, ''); S.level.checkins.unshift({ id: uid(), name: p.name, at: localDay(), deal: p.deal && p.deal.text || '' }); save(); closeSheet(true); toast(t('lvl.savedDeal')); render(); }; });
     el.querySelectorAll('[data-up]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.i)]; if (!p) return; ensureExtras(); S.level.feedback.push({ id: uid(), name: p.name, up: btn.dataset.up === '1', at: new Date().toISOString(), lat, lon, source: p.source || '' }); save(); toast(t('lvl.thanks')); }; });
   });
-}
-let placeTimer = null;
-function samplePlace() {
-  if (document.hidden || !unlocked || !S || !S.settings || !S.settings.testPlaces || !navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(pos => {
-    const here = { lat: pos.coords.latitude, lon: pos.coords.longitude, t: Date.now() };
-    let prev = null;
-    try { prev = JSON.parse(sessionStorage.getItem('lh.dwell') || 'null'); } catch (e) {}
-    if (!prev || haversine(prev, here) > 120) { sessionStorage.setItem('lh.dwell', JSON.stringify(here)); return; }
-    if (here.t - prev.t < 2 * 60 * 1000) return;
-    sessionStorage.removeItem('lh.dwell');
-    revealPlaces(here.lat, here.lon, 'test');
-  }, () => {}, { enableHighAccuracy: false, maximumAge: 180000, timeout: 8000 });
-}
-function armPlaceWatch() {
-  clearInterval(placeTimer); placeTimer = null;
-  if (document.hidden || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
-  placeTimer = setInterval(samplePlace, 3 * 60 * 1000);
-  samplePlace();
 }
 function exportFeedback() {
   ensureExtras();
@@ -4336,16 +4464,17 @@ function render() {
   if (cleanupFn) { try { cleanupFn(); } catch (e) {} cleanupFn = null; }
   if (lockUnbind) { lockUnbind(); lockUnbind = null; }
   const app = $('#app');
-  if (recoveryGate) { app.innerHTML = renderRecovery(); afterRecovery(); return; }
-  if (pinReset && unlocked && S) { app.innerHTML = renderNewPin(); afterNewPin(); return; }
-  if (creating || !activeId) { app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
+  if (recoveryGate) { stopNearbyWatch(); app.innerHTML = renderRecovery(); afterRecovery(); return; }
+  if (pinReset && unlocked && S) { stopNearbyWatch(); app.innerHTML = renderNewPin(); afterNewPin(); return; }
+  if (creating || !activeId) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
   const path = (location.hash || '#/home').slice(1) || '/home';
-  if (profileLocked() && !(S && PUBLIC.includes(path))) { app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
-  if (!S) { app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
+  if (profileLocked() && !(S && PUBLIC.includes(path))) { stopNearbyWatch(); app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
+  if (!S) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
   ensurePlan(); if (S && S.auth) ensureHub(); applyPrefs();
   maybeDelete();
   if (path !== '/banking/pay' && pay && pay.step !== 'tap') pay = null;
-  for (const [re, fn] of ROUTES) { const m = path.match(re); if (m) { const out = (isPremium() && routeCache.get(path)) || fn(...m.slice(1)); if (isPremium() && PRELOAD.includes(path)) routeCache.delete(path); if (out === '') return; app.innerHTML = typeof out === 'string' ? out : out.html; if (out.after) out.after(); if (path !== lastPath) { window.scrollTo(0, 0); lastPath = path; } if (path === '/home') { mountAds(); preloadSections(); } if (unlocked) announceConflicts(); return; } }
+  for (const [re, fn] of ROUTES) { const m = path.match(re); if (m) { const out = (isPremium() && routeCache.get(path)) || fn(...m.slice(1)); if (isPremium() && PRELOAD.includes(path)) routeCache.delete(path); if (out === '') { if (path !== '/levelup') stopNearbyWatch(); return; } if (!(path === '/levelup' && S && S.settings && S.settings.testPlaces && !document.hidden)) stopNearbyWatch(); app.innerHTML = typeof out === 'string' ? out : out.html; if (out.after) out.after(); if (path !== lastPath) { window.scrollTo(0, 0); lastPath = path; } if (path === '/home') { mountAds(); preloadSections(); } if (unlocked) announceConflicts(); return; } }
+  stopNearbyWatch();
   location.replace('#/home');
 }
 
@@ -4550,6 +4679,19 @@ const A = {
   importPick: async () => { const f = await pickFile('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.rtf,text/calendar,text/vcard,text/csv'); if (f) routeImport(f); },
   importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) for (const f of files) await routeImport(f); },
   exportFeedback, checkIn: () => { if (!navigator.geolocation) { toast(t('lvl.none')); return; } navigator.geolocation.getCurrentPosition(pos => revealPlaces(pos.coords.latitude, pos.coords.longitude, 'check'), () => toast(t('lvl.none')), { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); },
+  placeCheck: el => {
+    const p = nearbyShown.find(x => x.id === el.dataset.id);
+    if (!p || !S) return;
+    ensureExtras();
+    const day = localDay();
+    if ((S.level.checkins || []).some(c => c.name === p.name && c.at === day)) { toast(t('lvl.once')); return; }
+    const saving = p.deal && Number(p.deal.saving) || 0;
+    logSaving(p.name, saving, '');
+    S.level.checkins.unshift({ id: uid(), name: p.name, at: day, deal: (p.deal && p.deal.text) || '' });
+    save();
+    toast(saving ? t('lvl.savedDeal') : t('lvl.checked'));
+    render();
+  },
   lvlDone: el => { if (el.dataset.locked) { location.hash = '#/plan'; return; } ensureExtras(); const wk = weekKey(); if (S.level.done[wk]) { toast(t('lvl.already')); return; } S.level.done[wk] = el.dataset.id; S.level.xp = (S.level.xp || 0) + 25; save(); toast(t('lvl.celebrated')); render(); },
   lvlTheme: el => { const id = el.dataset.id; if (id !== 'classic' && !isPremium()) { location.hash = '#/plan'; return; } ensureExtras(); S.level.theme = id; save(); render(); },
   calType: el => { ensureHub(); const k = el.dataset.k; if (!KINDS[k]) return; S.cal.types[k] = !typeOn(k); save(); render(); },
@@ -4603,7 +4745,7 @@ document.addEventListener('change', e => {
   if (el.dataset.change === 'budRoll') { if (!isPremium()) { el.checked = false; premGo(); return; } ensureBudget(); S.budget.rollover = !!el.checked; save(); render(); toast(el.checked ? t("Leftover budget rolls into next month") : t("Rollover is off")); }
   if (el.dataset.change === 'allDayOverlap') { ensureHub(); S.cal.allDayOverlap = !!el.checked; save(); render(); return; }
   if (el.dataset.change === 'ignorePair') { ensureHub(); const pair = el.dataset.pair; const list = S.cal.ignore; const i = list.indexOf(pair); if (el.checked && i < 0) list.push(pair); if (!el.checked && i >= 0) list.splice(i, 1); save(); render(); return; }
-  if (el.dataset.change === 'testPlaces') { S.settings.testPlaces = !!el.checked; save(); if (!el.checked) { clearInterval(placeTimer); placeTimer = null; } else armPlaceWatch(); render(); return; }
+  if (el.dataset.change === 'testPlaces') { ensureExtras(); S.settings.testPlaces = !!el.checked; save(); render(); return; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 window.addEventListener('hashchange', () => { closeSheet(true); render(); });
@@ -4620,11 +4762,11 @@ setInterval(() => {
 }, 10000);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); clearInterval(placeTimer); placeTimer = null; return; }
+  if (document.hidden) { hiddenAt = Date.now(); stopNearbyWatch(); return; }
   if (unlocked && S && S.settings.lockMinutes > 0 && hiddenAt && Date.now() - hiddenAt > S.settings.lockMinutes * 60000) { lock(); return; }
   wakeRefresh();
   watchTravel();
-  armPlaceWatch();
+  startNearbyWatch();
 });
 
 function initialLang() {
@@ -4649,7 +4791,6 @@ async function boot() {
     checkReminders(); absorbInbox(); absorbAddIntent(); openPendingDraft(); consumeBackgroundRefresh();
     if (notifyOn('messages') || notifyOn('emergency')) registerBackgroundRefresh().then(bg => { if (S && S.settings && S.settings.notify && bg && S.settings.notify.bg !== bg) { S.settings.notify.bg = bg; save(); } });
     watchTravel();
-    armPlaceWatch();
   }
 }
 boot();
