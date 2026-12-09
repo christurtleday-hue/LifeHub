@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "이 사이트에서 위치가 꺼져 있습니다. 근처 장소를 보려면 브라우저에서 켜세요.",
   "lvl.offline": "오프라인입니다. 다시 연결되면 근처 장소가 나타납니다.",
-  "lvl.osmErr": "지도 검색이 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
+  "lvl.osmErr": "근처 장소를 지금 불러올 수 없습니다.",
   "lvl.locFail": "이 기기의 위치를 읽지 못했습니다. 잠시 후 다시 시도하세요.",
   "lvl.looking": "근처 장소를 찾는 중…",
   "lvl.checked": "체크인했습니다",

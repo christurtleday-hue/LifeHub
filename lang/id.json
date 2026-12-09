@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Lokasi mati untuk situs ini. Nyalakan di browser jika Anda ingin tempat terdekat.",
   "lvl.offline": "Anda sedang offline. Tempat terdekat muncul saat Anda kembali online.",
-  "lvl.osmErr": "Pencarian peta tidak menjawab. Coba lagi sebentar lagi.",
+  "lvl.osmErr": "Tempat terdekat sedang tidak tersedia.",
   "lvl.locFail": "Lokasi perangkat ini tidak dapat dibaca. Coba lagi sebentar lagi.",
   "lvl.looking": "Mencari tempat terdekat…",
   "lvl.checked": "Check-in tercatat",

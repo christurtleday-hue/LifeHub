@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Lokalizacja jest wyłączona dla tej strony. Włącz ją w przeglądarce, jeśli chcesz miejsca w pobliżu.",
   "lvl.offline": "Jesteś offline. Miejsca w pobliżu pojawią się, gdy wrócisz online.",
-  "lvl.osmErr": "Wyszukiwanie na mapie nie odpowiedziało. Spróbuj ponownie za chwilę.",
+  "lvl.osmErr": "Miejsca w pobliżu są teraz niedostępne.",
   "lvl.locFail": "Nie udało się odczytać lokalizacji tego urządzenia. Spróbuj ponownie za chwilę.",
   "lvl.looking": "Szukam miejsc w pobliżu…",
   "lvl.checked": "Zameldowano",

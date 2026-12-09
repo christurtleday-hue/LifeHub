@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Standort ist für diese Website aus. Schalte ihn im Browser ein, wenn du Orte in der Nähe sehen willst.",
   "lvl.offline": "Du bist offline. Orte in der Nähe erscheinen, sobald du wieder online bist.",
-  "lvl.osmErr": "Die Kartensuche hat nicht geantwortet. Versuch es gleich noch einmal.",
+  "lvl.osmErr": "Orte in der Nähe sind gerade nicht verfügbar.",
   "lvl.locFail": "Der Standort dieses Geräts ließ sich nicht lesen. Versuch es gleich noch einmal.",
   "lvl.looking": "Suche Orte in der Nähe…",
   "lvl.checked": "Eingecheckt",

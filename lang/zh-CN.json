@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "此网站的位置权限已关闭。若要看附近地点，请在浏览器中打开。",
   "lvl.offline": "你目前离线。恢复联网后会显示附近地点。",
-  "lvl.osmErr": "地图搜索没有回应。请稍后再试。",
+  "lvl.osmErr": "附近地点暂时无法显示。",
   "lvl.locFail": "未能读取这台设备的位置。请稍后再试。",
   "lvl.looking": "正在查找附近地点…",
   "lvl.checked": "已打卡",

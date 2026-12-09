@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Konum bu site için kapalı. Yakındaki yerler için tarayıcıda açın.",
   "lvl.offline": "Çevrimdışısınız. Yakındaki yerler yeniden çevrimiçi olunca görünür.",
-  "lvl.osmErr": "Harita araması yanıt vermedi. Biraz sonra yeniden deneyin.",
+  "lvl.osmErr": "Yakındaki yerler şu anda kullanılamıyor.",
   "lvl.locFail": "Bu cihazın konumu okunamadı. Biraz sonra yeniden deneyin.",
   "lvl.looking": "Yakındaki yerler aranıyor…",
   "lvl.checked": "Giriş yapıldı",

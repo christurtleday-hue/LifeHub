@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Locatie staat uit voor deze site. Zet het aan in de browser als je plekken in de buurt wilt.",
   "lvl.offline": "Je bent offline. Plekken in de buurt verschijnen als je weer online bent.",
-  "lvl.osmErr": "De kaartzoekopdracht gaf geen antwoord. Probeer het zo opnieuw.",
+  "lvl.osmErr": "Plaatsen in de buurt zijn nu niet beschikbaar.",
   "lvl.locFail": "De locatie van dit apparaat kon niet worden gelezen. Probeer het zo opnieuw.",
   "lvl.looking": "Plekken in de buurt zoeken…",
   "lvl.checked": "Ingecheckt",

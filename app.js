@@ -3817,7 +3817,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4184,28 +4184,75 @@ let nearbyStatus = '';
 let nearbyHere = null;
 let mapGen = 0;
 let placesMapP = null;
+const OSM_FRESH_MS = 5 * 60 * 1000;
+const OSM_SS = 'lh.osm.session';
+const OVERPASS_MS = 6000;
+const OVERPASS_URLS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.maprva.org/api/interpreter'
+];
 let osmMem = null;
-function readOsmCache() {
-  if (osmMem && Array.isArray(osmMem.rows) && isFinite(osmMem.lat) && isFinite(osmMem.lon)) return osmMem;
-  try {
-    const c = JSON.parse(localStorage.getItem('lh.osm.nearby') || 'null');
-    if (c && Array.isArray(c.rows) && isFinite(Number(c.lat)) && isFinite(Number(c.lon))) {
-      osmMem = { lat: Number(c.lat), lon: Number(c.lon), t: Number(c.t) || 0, rows: c.rows.slice(0, 20), err: c.err || '' };
-      return osmMem;
-    }
-  } catch (e) {}
-  return null;
+let osmFail = null;
+let overpassCtrl = null;
+let droppedOldOsm = false;
+function placesLive() {
+  return !document.hidden && onLevelRoute() && unlocked && S && S.settings && S.settings.testPlaces;
 }
-function writeOsmCache(obj) {
-  const rows = (obj.rows || []).slice(0, 20).map(r => ({
+function osmKey(lat, lon) {
+  const la = roundCoord(lat), lo = roundCoord(lon);
+  if (!isFinite(la) || !isFinite(lo)) return '';
+  return la.toFixed(3) + ',' + lo.toFixed(3);
+}
+function readOsmBag() {
+  try {
+    const bag = JSON.parse(sessionStorage.getItem(OSM_SS) || '{}');
+    return bag && typeof bag === 'object' ? bag : {};
+  } catch (e) { return {}; }
+}
+function readOsmSession(lat, lon) {
+  if (!droppedOldOsm) {
+    droppedOldOsm = true;
+    try { localStorage.removeItem('lh.osm.nearby'); } catch (e) {}
+  }
+  const key = osmKey(lat, lon);
+  if (!key) return null;
+  if (osmMem && osmMem.key === key && Array.isArray(osmMem.rows) && Date.now() - osmMem.t < OSM_FRESH_MS) return osmMem;
+  const hit = readOsmBag()[key];
+  if (!hit || !Array.isArray(hit.rows) || Date.now() - Number(hit.t) >= OSM_FRESH_MS) return null;
+  osmMem = { key, t: Number(hit.t) || 0, rows: hit.rows.slice(0, 20) };
+  return osmMem;
+}
+function writeOsmSession(lat, lon, rows) {
+  const key = osmKey(lat, lon);
+  if (!key) return;
+  const clean = (rows || []).slice(0, 20).map(r => ({
     id: String(r.id || ''), name: String(r.name || ''), lat: Number(r.lat), lon: Number(r.lon), source: 'osm'
   })).filter(r => r.name && isFinite(r.lat) && isFinite(r.lon));
-  osmMem = { lat: roundCoord(obj.lat), lon: roundCoord(obj.lon), t: obj.t || Date.now(), rows, err: obj.err || '' };
-  try { localStorage.setItem('lh.osm.nearby', JSON.stringify(osmMem)); } catch (e) {}
+  const now = Date.now();
+  osmMem = { key, t: now, rows: clean };
+  try {
+    const bag = readOsmBag();
+    const next = {};
+    Object.keys(bag).forEach(k => {
+      const v = bag[k];
+      if (v && Array.isArray(v.rows) && now - Number(v.t) < OSM_FRESH_MS) next[k] = { t: Number(v.t), rows: v.rows.slice(0, 20) };
+    });
+    next[key] = { t: now, rows: clean };
+    const keys = Object.keys(next).sort((a, b) => Number(next[a].t) - Number(next[b].t));
+    keys.slice(0, Math.max(0, keys.length - 4)).forEach(k => { delete next[k]; });
+    sessionStorage.setItem(OSM_SS, JSON.stringify(next));
+  } catch (e) {}
+}
+function abortOverpass() {
+  if (!overpassCtrl) return;
+  try { overpassCtrl.abort(); } catch (e) {}
+  overpassCtrl = null;
 }
 function stopNearbyWatch() {
   nearbyToken++;
   nearbyBusy = false;
+  osmFail = null;
+  abortOverpass();
   if (nearbyWatch && navigator.geolocation && navigator.geolocation.clearWatch) {
     try { navigator.geolocation.clearWatch(nearbyWatch); } catch (e) {}
   }
@@ -4240,30 +4287,44 @@ function osmQuery(lat, lon) {
   const amenity = '["amenity"~"^(cafe|restaurant|fast_food|bar|pub|bakery|pharmacy|fuel)$"]' + around;
   return '[out:json][timeout:10];(node' + shop + ';way' + shop + ';node' + amenity + ';way' + amenity + ';);out center 20;';
 }
-async function fetchOverpass(lat, lon) {
+function parseOverpass(data) {
+  if (!data || data.error || !Array.isArray(data.elements)) throw new Error('overpass');
+  if (data.remark && !data.elements.length) throw new Error('overpass');
+  return data.elements.map(el => {
+    const tags = el.tags || {};
+    const name = tags.name;
+    const point = typeof el.lat === 'number' ? { lat: el.lat, lon: el.lon } : (el.center && typeof el.center.lat === 'number' ? el.center : null);
+    if (!name || !point) return null;
+    return { id: 'osm-' + (el.type || 'n') + '-' + el.id, name: String(name), lat: point.lat, lon: point.lon, source: 'osm' };
+  }).filter(Boolean).slice(0, 20);
+}
+async function fetchOverpassUrl(url, lat, lon) {
+  abortOverpass();
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+  overpassCtrl = ctrl;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, OVERPASS_MS) : null;
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: osmQuery(lat, lon),
       signal: ctrl ? ctrl.signal : undefined
     });
     if (!res.ok) throw new Error('overpass');
-    const data = await res.json();
-    if (!data || !Array.isArray(data.elements)) throw new Error('overpass');
-    if (data.remark && !data.elements.length) throw new Error('overpass');
-    return data.elements.map(el => {
-      const tags = el.tags || {};
-      const name = tags.name;
-      const point = typeof el.lat === 'number' ? { lat: el.lat, lon: el.lon } : (el.center && typeof el.center.lat === 'number' ? el.center : null);
-      if (!name || !point) return null;
-      return { id: 'osm-' + (el.type || 'n') + '-' + el.id, name: String(name), lat: point.lat, lon: point.lon, source: 'osm' };
-    }).filter(Boolean).slice(0, 20);
+    return parseOverpass(await res.json());
   } finally {
     if (timer) clearTimeout(timer);
+    if (overpassCtrl === ctrl) overpassCtrl = null;
   }
+}
+async function fetchOverpass(lat, lon) {
+  let err = new Error('overpass');
+  for (let i = 0; i < OVERPASS_URLS.length; i++) {
+    if (!placesLive()) throw new Error('closed');
+    try { return await fetchOverpassUrl(OVERPASS_URLS[i], lat, lon); }
+    catch (e) { err = e; if (!placesLive()) throw e; }
+  }
+  throw err;
 }
 async function showMerged(lat, lon, osmRows, status) {
   let biz = [];
@@ -4294,32 +4355,35 @@ async function showMerged(lat, lon, osmRows, status) {
   paintNearby(curated.concat(osm).slice(0, 24), status);
 }
 async function handleNearbyFix(rawLat, rawLon, accuracy) {
-  if (document.hidden || !onLevelRoute() || !unlocked || !S || !S.settings || !S.settings.testPlaces) return;
+  if (!placesLive()) return;
   const lat = roundCoord(rawLat), lon = roundCoord(rawLon);
   if (!isFinite(lat) || !isFinite(lon)) return;
   const acc = Number(accuracy);
   nearbyHere = { lat, lon, accuracy: isFinite(acc) ? acc : 0 };
   if (window.LifeHubFriends) LifeHubFriends.noteFix(lat, lon);
-  const cache = readOsmCache();
-  const moved = !cache || haversine({ lat: cache.lat, lon: cache.lon }, { lat, lon }) > 150;
-  const stale = !cache || Date.now() - Number(cache.t) >= 5 * 60 * 1000;
-  if (!moved && !stale) {
-    showMerged(lat, lon, cache.rows, cache.err ? 'error' : (navigator.onLine === false ? 'offline' : 'ok'));
+  const cache = readOsmSession(lat, lon);
+  if (cache) {
+    showMerged(lat, lon, cache.rows, navigator.onLine === false ? 'offline' : 'ok');
+    return;
+  }
+  const failKey = osmKey(lat, lon);
+  if (osmFail && osmFail.key === failKey && Date.now() - osmFail.t < 60000) {
+    showMerged(lat, lon, [], 'error');
     return;
   }
   if (nearbyBusy) return;
-  const keep = cache && !moved ? cache.rows : [];
-  if (navigator.onLine === false) { showMerged(lat, lon, keep, 'offline'); return; }
+  if (navigator.onLine === false) { showMerged(lat, lon, [], 'offline'); return; }
   nearbyBusy = true;
   const token = nearbyToken;
-  await showMerged(lat, lon, keep, keep.length ? 'ok' : 'loading');
-  let rows = keep;
+  await showMerged(lat, lon, [], 'loading');
+  let rows = [];
   let err = '';
-  try { rows = await fetchOverpass(lat, lon); } catch (e) { err = 'error'; rows = keep; }
+  try { rows = await fetchOverpass(lat, lon); } catch (e) { err = 'error'; rows = []; }
   if (token !== nearbyToken) return;
   nearbyBusy = false;
-  if (document.hidden || !onLevelRoute() || !S || !S.settings || !S.settings.testPlaces) return;
-  writeOsmCache({ lat, lon, t: Date.now(), rows, err });
+  if (!placesLive()) return;
+  if (!err) { osmFail = null; writeOsmSession(lat, lon, rows); }
+  else osmFail = { key: osmKey(lat, lon), t: Date.now() };
   showMerged(lat, lon, rows, err || 'ok');
 }
 function nearbyNote(status, count) {

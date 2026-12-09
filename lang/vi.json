@@ -1414,7 +1414,7 @@
   "lvl.osm": "© OpenStreetMap contributors",
   "lvl.perm": "Vị trí đang tắt cho trang này. Hãy bật trong trình duyệt nếu bạn muốn chỗ gần đây.",
   "lvl.offline": "Bạn đang ngoại tuyến. Chỗ gần đây sẽ hiện khi bạn có mạng trở lại.",
-  "lvl.osmErr": "Tìm trên bản đồ không phản hồi. Hãy thử lại sau một lát.",
+  "lvl.osmErr": "Chỗ gần đây hiện không xem được.",
   "lvl.locFail": "Không đọc được vị trí của thiết bị này. Hãy thử lại sau một lát.",
   "lvl.looking": "Đang tìm chỗ gần đây…",
   "lvl.checked": "Đã check-in",
