@@ -3817,7 +3817,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.7';
+const APP_VERSION = '1.7.8';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4057,19 +4057,72 @@ function askRepeat(ev) {
     el.querySelectorAll('[data-rep]').forEach(b => { b.onclick = () => { const rule = b.dataset.rep; closeSheet(true); if (rule === 'none') return; applySeries(ev, rule, $('#rend', el).value, Number($('#rcnt', el).value) || 8, Number($('#rstep', el).value) || 3); save(); announceConflicts(); render(); toast(t('common.saved')); }; });
   });
 }
-function financeSeries() {
+function monthShort(ym) {
+  const [y, m] = String(ym || '').split('-').map(Number);
+  try { return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(homeLocale(), { month: 'short', timeZone: 'UTC' }); }
+  catch (e) { return ym; }
+}
+function financeSeries(span) {
+  const count = span === 6 ? 6 : 3;
   const months = [];
-  const now = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    months.push({ key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), label: d.toLocaleString(homeLocale(), { month: 'short' }), income: 0, spend: 0, save: 0 });
+  const end = hobartToday().slice(0, 7);
+  for (let i = count - 1; i >= 0; i--) {
+    const key = shiftMonth(end, -i);
+    months.push({ key, label: monthShort(key), income: 0, spend: 0, save: 0 });
   }
   const idx = {};
   months.forEach((m, i) => { idx[m.key] = i; });
-  (S.transactions || []).forEach(tx => { const k = String(tx.date || '').slice(0, 7); if (idx[k] == null) return; const n = Number(tx.amount) || 0; if (n > 0) months[idx[k]].income += n; else months[idx[k]].spend += -n; });
-  (S.level && S.level.logs || []).forEach(l => { const k = String(l.date || '').slice(0, 7); if (idx[k] == null) return; months[idx[k]].save += Number(l.amount) || 0; });
+  const accounts = S.accounts || [];
+  const acct = id => accounts.find(a => a.id === id);
+  const txs = S.transactions || [];
+  const groups = new Map();
+  txs.forEach(tx => {
+    if (tx.cat !== 'Transfer') return;
+    const n = Number(tx.amount) || 0;
+    if (!n) return;
+    const k = String(tx.date || '') + '|' + Math.abs(Math.round(n * 100));
+    const g = groups.get(k);
+    if (g) g.push(tx); else groups.set(k, [tx]);
+  });
+  const paired = new Set();
+  groups.forEach(list => {
+    const pos = [], neg = [];
+    list.forEach(tx => { ((Number(tx.amount) || 0) > 0 ? pos : neg).push(tx); });
+    const used = new Set();
+    pos.forEach(p => {
+      const mate = neg.find(n => !used.has(n) && n.accountId !== p.accountId);
+      if (!mate) return;
+      used.add(mate);
+      paired.add(p);
+      paired.add(mate);
+      const k = String(p.date || '').slice(0, 7);
+      if (idx[k] == null) return;
+      const dest = acct(p.accountId), src = acct(mate.accountId);
+      if (dest && dest.type === 'savings') months[idx[k]].save += Number(p.amount) || 0;
+      else if (src && src.type === 'savings') months[idx[k]].save += Number(mate.amount) || 0;
+    });
+  });
+  txs.forEach(tx => {
+    if (paired.has(tx)) return;
+    const k = String(tx.date || '').slice(0, 7);
+    if (idx[k] == null) return;
+    const n = Number(tx.amount) || 0;
+    if (n > 0) months[idx[k]].income += n;
+    else if (n < 0) months[idx[k]].spend += -n;
+  });
+  (S.level && S.level.logs || []).forEach(l => {
+    const k = String(l.date || '').slice(0, 7);
+    if (idx[k] == null) return;
+    months[idx[k]].save += Number(l.amount) || 0;
+  });
   let net = 0;
-  months.forEach(m => { net += m.income - m.spend; m.net = net; });
+  months.forEach(m => {
+    m.income = Math.round(m.income * 100) / 100;
+    m.spend = Math.round(m.spend * 100) / 100;
+    m.save = Math.round(m.save * 100) / 100;
+    net = Math.round((net + m.income - m.spend) * 100) / 100;
+    m.net = net;
+  });
   return months;
 }
 function saveStreak() {
@@ -4091,14 +4144,15 @@ function gentleTip(rows) {
   return t('bank.tipFirst');
 }
 function financeBlock() {
-  const rows = financeSeries();
-  const max = Math.max(1, ...rows.map(r => Math.max(r.income, r.spend, r.save, Math.abs(r.net))));
-  const w = 320, h = 120, pad = 16;
-  const x = i => pad + i * ((w - pad * 2) / Math.max(1, rows.length - 1));
-  const y = v => h - pad - (Math.max(0, v) / max) * (h - pad * 2);
-  const line = (key, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${rows.map((r, i) => x(i) + ',' + y(r[key])).join(' ')}"/>`;
+  const rows = financeSeries(isPremium() ? 6 : 3);
+  const max = Math.max(1, ...rows.map(r => Math.max(r.income, r.spend, r.save, Math.abs(r.net || 0))));
+  const w = 320, h = 148, padX = 22, top = 8, bot = 22;
+  const x = i => rows.length <= 1 ? w / 2 : padX + i * ((w - padX * 2) / (rows.length - 1));
+  const y = v => top + (1 - Math.max(0, v) / max) * (h - top - bot);
+  const line = (key, color) => `<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${rows.map((r, i) => x(i).toFixed(1) + ',' + y(r[key]).toFixed(1)).join(' ')}"/>`;
+  const labels = rows.map((r, i) => `<text x="${x(i).toFixed(1)}" y="${h - 4}" text-anchor="middle" fill="currentColor" font-size="11">${esc(r.label)}</text>`).join('');
   const last = rows[rows.length - 1];
-  return `<div class="card"><b>${esc(t('bank.graph'))}</b><svg class="fin-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(t('bank.graph'))}">${line('income', '#0f766e')}${line('spend', '#d61f1f')}${line('save', '#2557d6')}${line('net', '#7c3aed')}</svg>
+  return `<div class="card"><b>${esc(t('bank.graph'))}</b><svg class="fin-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(t('bank.graph'))}">${line('income', '#0f766e')}${line('spend', '#d61f1f')}${line('save', '#2557d6')}${line('net', '#7c3aed')}${labels}</svg>
     <div class="legend"><span><i style="background:#0f766e"></i>${esc(t('bank.income'))}</span><span><i style="background:#d61f1f"></i>${esc(t('bank.spend'))}</span><span><i style="background:#2557d6"></i>${esc(t('bank.saved'))}</span><span><i style="background:#7c3aed"></i>${esc(t('bank.netOver'))}</span></div>
     <p class="small" style="margin:8px 0 0">${esc(t('bank.income'))} ${money(last.income)} · ${esc(t('bank.spend'))} ${money(last.spend)} · ${esc(t('bank.saved'))} ${money(last.save)}</p>
     <p class="small muted">${esc(gentleTip(rows))}</p></div>`;
