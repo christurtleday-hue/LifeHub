@@ -318,7 +318,7 @@
   "set.terms": "شروط الاستخدام",
   "set.support": "الدعم",
   "set.delete": "احذف بياناتك",
-  "set.version": "نموذج LifeHub التجريبي v{v} · {net} · النسخ المثبتة تحدّث نفسها. التواريخ تستخدم توقيت Australia/Hobart.",
+  "set.version": "نموذج LifeHub التجريبي v{v} · {net} · النسخ المثبتة تحدّث نفسها. التواريخ تتبع منطقتك الزمنية.",
   "set.langSaved": "تم تحديث اللغة",
   "safety.title": "فحص السلامة",
   "safety.blocked": "محظور",

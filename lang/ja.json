@@ -318,7 +318,7 @@
   "set.terms": "利用規約",
   "set.support": "サポート",
   "set.delete": "データを削除",
-  "set.version": "LifeHub 試作版 v{v} · {net} · インストールした分は自分で更新されます。日付はAustralia/Hobartの時間です。",
+  "set.version": "LifeHub 試作版 v{v} · {net} · インストールした分は自分で更新されます。日付はあなたのタイムゾーンに従います。",
   "set.langSaved": "言語を更新しました",
   "safety.title": "安全チェック",
   "safety.blocked": "拒否",

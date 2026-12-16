@@ -7,27 +7,24 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
-const todayISO = () => new Date().toISOString().slice(0, 10);
-function localDay(d = new Date()) {
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const Time = window.LifeHubTime;
+function homeZone() {
+  const z = S && S.profile && S.profile.homeZone;
+  if (z && Time.validZone(z)) return z;
+  return Time.deviceZone();
 }
-const dOff = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
-const TZ = 'Australia/Hobart';
-function hobartNowParts(d = new Date()) {
-  const f = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const o = {};
-  for (const p of f.formatToParts(d)) if (p.type !== 'literal') o[p.type] = p.value;
-  const hh = String(o.hour).padStart(2, '0'), mm = String(o.minute).padStart(2, '0');
-  return { iso: `${o.year}-${o.month}-${o.day}`, hh, mm };
-}
-function hobartToday() { return hobartNowParts().iso; }
-function addDays(iso, n) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + n));
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+function homeToday() { return Time.dayISO(new Date(), homeZone()); }
+function localDay(d = new Date()) { return Time.dayISO(d, homeZone()); }
+const todayISO = () => homeToday();
+function addDays(iso, n) { return Time.addDays(iso, n); }
+function dateKey(value, fallback) {
+  const s = String(value ?? '').trim();
+  if (!s) return fallback == null ? homeToday() : fallback;
+  const day = Time.calendarDate(s, homeZone());
+  return day || (fallback == null ? homeToday() : fallback);
 }
 function wdIndex(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); }
-function onWeekday(want) { const t = hobartToday(); return addDays(t, (want - wdIndex(t) + 7) % 7); }
+function onWeekday(want) { const t = homeToday(); return addDays(t, (want - wdIndex(t) + 7) % 7); }
 function mondayOf(iso) { const w = wdIndex(iso); return addDays(iso, w === 0 ? -6 : 1 - w); }
 function weekStart() {
   try {
@@ -80,21 +77,8 @@ function relTime(ts) {
   } catch (e) {}
   return '';
 }
-function span(date, start, end) {
-  const endDate = end <= start ? addDays(date, 1) : date;
-  return { start: `${date}T${start}`, end: `${endDate}T${end}` };
-}
-function wallToMs(stamp) {
-  const [ds, ts] = String(stamp).split('T');
-  const [y, m, d] = ds.split('-').map(Number);
-  const [hh, mm] = (ts || '00:00').split(':').map(Number);
-  for (const off of [11, 10, 12]) {
-    const utc = Date.UTC(y, m - 1, d, hh - off, mm);
-    const p = hobartNowParts(new Date(utc));
-    if (p.iso === ds && Number(p.hh) === hh && Number(p.mm) === mm) return utc;
-  }
-  return Date.UTC(y, m - 1, d, hh - 11, mm);
-}
+function span(date, start, end) { return Time.span(date, start, end); }
+function wallToMs(stamp) { return Time.wallToUtc(stamp, homeZone()); }
 const minsAgo = n => Date.now() - n * 60000;
 
 /* ---------- icons ---------- */
@@ -496,7 +480,7 @@ const av = (name, size) => `<span class="av" style="background:${avColor(name)}$
 const telHref = n => 'tel:' + String(n || '').replace(/[^\d+]/g, '');
 const fmtTime = ts => { const d = new Date(ts); const now = new Date(); const rel = relTime(ts); if (rel && Math.abs(d - now) < 86400000) return rel; return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(homeLocale(), { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(homeLocale(), { day: 'numeric', month: 'short' }); };
 const fmtDate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString(homeLocale(), { weekday: 'short', day: 'numeric', month: 'short' }) : '';
-const daysUntil = s => Math.round((new Date(s + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 86400000);
+const daysUntil = s => isoDiff(homeToday(), String(s || '').slice(0, 10));
 
 const DEMO_PEOPLE = [
   { id: 'amara', first: 'Amara', last: 'Okonkwo', partner: 'Chidi', parent: 'Ngozi' },
@@ -531,9 +515,10 @@ function demoPersona() {
 function seed(name, regionCode, sample, moneyPrefs) {
   const cur = (moneyPrefs && moneyPrefs.currency) || 'AUD';
   const locale = (moneyPrefs && moneyPrefs.locale) || 'en-AU';
+  const zone = Time.deviceZone();
   const st = {
     v: 1, created: Date.now(),
-    profile: { name: name || 'Me', region: regionCode || 'AU', locale, currency: cur, lang: (moneyPrefs && moneyPrefs.lang) || (window.LH && LH.code) || 'en', location: '' },
+    profile: { name: name || 'Me', region: regionCode || 'AU', locale, currency: cur, lang: (moneyPrefs && moneyPrefs.lang) || (window.LH && LH.code) || 'en', location: '', homeZone: zone },
     auth: { method: null },
     settings: { theme: 'system', textSize: 'normal', lockMinutes: 5, preferWifi: true, notify: { messages: false, emergency: false }, banners: ['emergency', 'calendar', 'medical', 'banking', 'chat', 'contacts', 'social', 'utilities', 'documents', 'levelup', 'addnew'].map(id => ({ id, hidden: false })) },
     medical: { bloodType: '', organDonor: false, allergies: [], conditions: [], medications: [], appointments: [], family: [], doctor: { name: '', clinic: '', phone: '' }, medicare: { number: '', irn: '', expiry: '' }, notes: '', showOnLock: true },
@@ -547,7 +532,10 @@ function seed(name, regionCode, sample, moneyPrefs) {
   st.sample = true;
   st.demoPersona = who.id;
   const c = (n, phone, extra = {}) => ({ id: uid(), name: n, phone, email: '', relation: '', ice: false, blocked: false, onLifeHub: true, notes: '', birthday: '', premium: false, demo: true, ...extra });
-  const thu = onWeekday(4), tue = onWeekday(2), fri = onWeekday(5), tomorrow = addDays(hobartToday(), 1);
+  const today = Time.dayISO(new Date(), zone);
+  const onWd = want => addDays(today, (want - wdIndex(today) + 7) % 7);
+  const shift = n => addDays(today, n);
+  const thu = onWd(4), tue = onWd(2), fri = onWd(5), tomorrow = addDays(today, 1);
   const partnerName = who.partner + ' ' + who.last;
   const parentName = who.parent + ' ' + who.last;
   const sarah = c(partnerName, '0491 570 156', { relation: 'Partner', ice: true, email: who.slug + '@example.com', premium: true, birthday: '1991-' + thu.slice(5) });
@@ -569,7 +557,7 @@ function seed(name, regionCode, sample, moneyPrefs) {
   const a2 = { id: uid(), bank: t("Bank of us"), name: 'Savings', number: '807-009 •••• 9930', balance: 12480, currency: cur, type: 'savings', color: 'linear-gradient(135deg,#2557d6,#1e3a8a)' };
   const a3 = { id: uid(), bank: t("MyState Bank"), name: t("Low Rate Visa"), number: '•••• •••• •••• 5512', balance: -842.1, currency: cur, type: 'credit', color: 'linear-gradient(135deg,#334155,#0f172a)' };
   st.accounts = [a1, a2, a3];
-  const txRow = (acc, days, desc, amount, cat) => ({ id: uid(), accountId: acc.id, date: dOff(-days), desc, amount, currency: cur, cat });
+  const txRow = (acc, days, desc, amount, cat) => ({ id: uid(), accountId: acc.id, date: shift(-days), desc, amount, currency: cur, cat });
   st.transactions = [txRow(a1, 0, t("Banjo's Bakery Launceston"), -8.9, 'Food'), txRow(a1, 1, t("Woolworths Launceston"), -86.4, 'Groceries'), txRow(a1, 2, 'Salary', 2950, 'Income'),
     txRow(a3, 3, t("Ampol Kings Meadows"), -72.15, 'Fuel'), txRow(a1, 4, t("Transfer to Savings"), -500, 'Transfer'), txRow(a2, 4, t("Transfer from Everyday"), 500, 'Transfer'), txRow(a1, 6, t("Aurora Energy"), -212.3, 'Bills')];
   st.chats = [
@@ -585,7 +573,7 @@ function seed(name, regionCode, sample, moneyPrefs) {
     { id: uid(), key: 'facebook', text: t("Event reminder: Launceston Show is tomorrow"), t: minsAgo(600), eventTitle: t("Launceston Show"), eventStart: tomorrow + 'T10:00', eventEnd: tomorrow + 'T16:00' },
   ];
   const b = (provider, category, amount, due, type = 'owed', extra = {}) => ({ id: uid(), provider, category, amount, currency: cur, due, type, paid: false, reminder: true, remindDays: 3, ...extra });
-  st.bills = [b('TasWater', 'Water', 182.75, dOff(-2)), b(t("Aurora Energy"), 'Electricity', 286.4, dOff(4)), b(t("Launtel NBN"), 'Internet', 89, dOff(9)), b('Telstra', 'Mobile', 65, dOff(12)), b(t("City of Launceston"), t("Council rates"), 420.5, dOff(26)), b(t("RACT Insurance"), 'Insurance', 35.2, '', 'credit', { reminder: false })];
+  st.bills = [b('TasWater', 'Water', 182.75, shift(-2)), b(t("Aurora Energy"), 'Electricity', 286.4, shift(4)), b(t("Launtel NBN"), 'Internet', 89, shift(9)), b('Telstra', 'Mobile', 65, shift(12)), b(t("City of Launceston"), t("Council rates"), 420.5, shift(26)), b(t("RACT Insurance"), 'Insurance', 35.2, '', 'credit', { reminder: false })];
   const g1 = { id: uid(), name: 'Shopping', emoji: '🛒', onHome: false };
   const g2 = { id: uid(), name: 'Family', emoji: '🏡', onHome: true };
   st.groups = [g1, g2];
@@ -596,14 +584,14 @@ function seed(name, regionCode, sample, moneyPrefs) {
   const payCat = budCats.find(c => c.name === 'Pay');
   const grocCat = budCats.find(c => c.name === 'Groceries');
   const houseCat = budCats.find(c => c.name === 'Housing');
-  const budMonth = hobartToday().slice(0, 7);
+  const budMonth = today.slice(0, 7);
   st.budget = { currency: cur, alertAt: 80, rollover: false, extra: 0, strategy: 'snowball', categories: budCats, seen: {}, debts: [],
-    entries: [{ id: uid(), catId: payCat.id, amount: 2950, date: budMonth + '-01', note: 'Salary', currency: cur }, { id: uid(), catId: grocCat.id, amount: 186.4, date: hobartToday(), note: 'Woolworths', currency: cur }],
-    goals: [{ id: uid(), name: 'Holiday', target: 2000, saved: 450, due: addDays(hobartToday(), 120), currency: cur }],
+    entries: [{ id: uid(), catId: payCat.id, amount: 2950, date: budMonth + '-01', note: 'Salary', currency: cur }, { id: uid(), catId: grocCat.id, amount: 186.4, date: today, note: 'Woolworths', currency: cur }],
+    goals: [{ id: uid(), name: 'Holiday', target: 2000, saved: 450, due: addDays(today, 120), currency: cur }],
     bills: [{ id: uid(), name: 'Rent', amount: 450, day: 14, catId: houseCat.id, currency: cur }] };
   const job = { id: uid(), name: t("Day job"), color: '#0f766e' };
   st.jobs = [job];
-  const weekMon = mondayOf(hobartToday());
+  const weekMon = mondayOf(today);
   for (let i = 0; i < 5; i++) {
     const d = addDays(weekMon, i);
     const sp = span(d, '09:00', '17:00');
@@ -1026,7 +1014,7 @@ function bannerInfo(id) {
   const r = region();
   switch (id) {
     case 'emergency': return { sub: t('home.emergencySub', { num: r.primary }) };
-    case 'calendar': { const today = hobartToday(); const n = (S.events || []).filter(e => !e.hidden && onDay(e, today)).length; const c = activePairs().length; const todayTxt = t('home.calToday', { n }); return { sub: c ? t('home.calOverlap', { n: c, rest: todayTxt }) : n ? todayTxt : t('home.calEmpty'), badge: c }; }
+    case 'calendar': { const today = homeToday(); const n = (S.events || []).filter(e => !e.hidden && onDay(e, today)).length; const c = activePairs().length; const todayTxt = t('home.calToday', { n }); return { sub: c ? t('home.calOverlap', { n: c, rest: todayTxt }) : n ? todayTxt : t('home.calEmpty'), badge: c }; }
     case 'medical': return { sub: S.medical.bloodType ? t('home.medBlood', { type: S.medical.bloodType, n: S.medical.allergies.length }) : t('home.medEmpty') };
     case 'banking': return { sub: S.accounts.length ? t('home.bankSub', { money: moneyList(groupSum(S.accounts, a => a.balance, a => a.currency)), n: S.accounts.length }) : t('home.bankEmpty') };
     case 'chat': { const u = S.chats.reduce((a, c) => a + (c.unread || 0), 0); return { sub: u ? t('home.chatUnread', { n: u }) : t('home.chatEmpty'), badge: u }; }
@@ -1200,7 +1188,7 @@ function transfer() {
 async function importTx() {
   const f = await pickFile('.csv,text/csv'); if (!f) return; if (!S.accounts.length) return toast(t("Add an account first"));
   const rows = parseCSV(await readText(f)); let n = 0;
-  rows.forEach(r => { const amt = parseFloat(String(pick(r, 'amount', 'value', 'debit')).replace(/[^\d.-]/g, '')); if (isNaN(amt)) return; const dt = new Date(pick(r, 'date')); const code = String(pick(r, 'currency', 'ccy') || '').toUpperCase(); S.transactions.push({ id: uid(), accountId: S.accounts[0].id, date: isNaN(dt) ? todayISO() : dt.toISOString().slice(0, 10), desc: pick(r, 'desc', 'narrative', 'detail', 'payee') || 'Imported', amount: amt, currency: /^[A-Z]{3}$/.test(code) ? code : acctCurrency(S.accounts[0]), cat: pick(r, 'cat') || 'Imported' }); n++; });
+  rows.forEach(r => { const amt = parseFloat(String(pick(r, 'amount', 'value', 'debit')).replace(/[^\d.-]/g, '')); if (isNaN(amt)) return; const code = String(pick(r, 'currency', 'ccy') || '').toUpperCase(); S.transactions.push({ id: uid(), accountId: S.accounts[0].id, date: dateKey(pick(r, 'date')), desc: pick(r, 'desc', 'narrative', 'detail', 'payee') || 'Imported', amount: amt, currency: /^[A-Z]{3}$/.test(code) ? code : acctCurrency(S.accounts[0]), cat: pick(r, 'cat') || 'Imported' }); n++; });
   save(); render(); toast(`${esc(t("Imported"))} ${n} ${esc(t("transactions into"))} ${S.accounts[0].name}`);
 }
 let pay = null;
@@ -1744,9 +1732,9 @@ async function importBills() {
   const f = await pickFile('.csv,.json,text/csv,application/json'); if (!f) return; const txt = await readText(f); let rows;
   try { rows = /\.json$/i.test(f.name) ? JSON.parse(txt) : parseCSV(txt); if (!Array.isArray(rows)) rows = rows.bills || []; } catch (e) { return toast(t("Could not read that file")); }
   let n = 0; rows.forEach(r => { const amt = parseFloat(String(r.amount ?? pick(r, 'amount', 'total')).replace(/[^\d.-]/g, '')); const prov = r.provider || pick(r, 'provider', 'biller', 'name'); if (!prov || isNaN(amt)) return;
-    const due = r.due || pick(r, 'due'); const dd = due ? new Date(due) : null; const type = /credit/i.test(r.type || pick(r, 'type', 'status')) || amt < 0 ? 'credit' : 'owed';
+    const due = r.due || pick(r, 'due'); const type = /credit/i.test(r.type || pick(r, 'type', 'status')) || amt < 0 ? 'credit' : 'owed';
     const code = String(r.currency || pick(r, 'currency', 'ccy') || '').toUpperCase();
-    S.bills.push({ id: uid(), provider: prov, category: r.category || pick(r, 'categ') || 'Other', amount: Math.abs(amt), currency: /^[A-Z]{3}$/.test(code) ? code : homeCurrency(), due: dd && !isNaN(dd) ? dd.toISOString().slice(0, 10) : '', type, paid: /paid/i.test(r.status || ''), reminder: true, remindDays: 3 }); n++; });
+    S.bills.push({ id: uid(), provider: prov, category: r.category || pick(r, 'categ') || 'Other', amount: Math.abs(amt), currency: /^[A-Z]{3}$/.test(code) ? code : homeCurrency(), due: dateKey(due, ''), type, paid: /paid/i.test(r.status || ''), reminder: true, remindDays: 3 }); n++; });
   save(); render(); toast(`${esc(t("Imported"))} ${n} bill${n === 1 ? '' : 's'}`);
 }
 function askNotify() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
@@ -1990,10 +1978,6 @@ function pairIgnored(a, b) {
   const gone = (S && S.cal && S.cal.dismissed) || [];
   return gone.includes(timeSig(a, b)) || gone.includes(clashSig(a, b)) || gone.includes(pairKey(a, b));
 }
-function localDay() {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
 function quietHours() { const h = new Date().getHours(); return h >= 22 || h < 7; }
 function onDay(ev, day) { const a = day + 'T00:00', b = addDays(day, 1) + 'T00:00'; return ev.start < b && ev.end > a; }
 function pairKey(a, b) { const ka = a.id + '@' + a.start, kb = b.id + '@' + b.start; return ka < kb ? ka + '|' + kb : kb + '|' + ka; }
@@ -2032,7 +2016,7 @@ function nextBday(iso) {
   const bits = String(iso).split('-');
   const m = String(bits.length === 3 ? bits[1] : bits[0]).padStart(2, '0');
   const d = String(bits.length === 3 ? bits[2] : bits[1]).padStart(2, '0');
-  const today = hobartToday();
+  const today = homeToday();
   const clamp = yr => { const dim = new Date(Date.UTC(yr, Number(m), 0)).getUTCDate(); return `${yr}-${m}-${String(Math.min(Number(d), dim)).padStart(2, '0')}`; };
   let y = Number(today.slice(0, 4));
   let cand = clamp(y);
@@ -2052,13 +2036,13 @@ function socialTextEvent(n) {
   const m = text.match(/event reminder:\s*(.+)$/i);
   if (!m) return null;
   const title = m[1].replace(/\s+is\s+(tomorrow|today)\s*$/i, '').trim() || t("Social event");
-  const today = hobartToday();
+  const today = homeToday();
   const day = /tomorrow/i.test(text) ? addDays(today, 1) : today;
   return { title, start: day + 'T10:00', end: day + 'T16:00' };
 }
 function syncAutoEvents() {
   const out = [];
-  const today = hobartToday();
+  const today = homeToday();
   (S.bills || []).forEach(b => {
     if (!b.due || b.paid || b.type === 'credit') return;
     pushAuto(out, 'bill_' + b.id, { title: t("Bill due: ") + b.provider, start: b.due + 'T00:00', end: addDays(b.due, 1) + 'T00:00', allDay: true, source: 'bill', sourceLabel: 'Utilities', color: '#d97706', reminderMin: (Number(b.remindDays) || 0) * 1440 });
@@ -2207,9 +2191,16 @@ function migrateDemoNames() {
   if (S.demoPersona !== who.id) { S.demoPersona = who.id; changed = true; }
   return changed;
 }
+function migrateZone() {
+  if (!S || !S.profile) return false;
+  if (S.profile.homeZone && Time.validZone(S.profile.homeZone)) return false;
+  S.profile.homeZone = Time.deviceZone();
+  return true;
+}
 function ensureHub() {
   const moneyChanged = migrateMoney();
-  if (!S || !S.medical) { if (moneyChanged) save(); return; }
+  const zoneChanged = migrateZone();
+  if (!S || !S.medical) { if (moneyChanged || zoneChanged) save(); return; }
   if (!Array.isArray(S.medical.appointments)) S.medical.appointments = [];
   if (!Array.isArray(S.events)) S.events = [];
   if (!Array.isArray(S.jobs)) S.jobs = [];
@@ -2233,7 +2224,7 @@ function ensureHub() {
   const extraChanged = ensureExtras();
   const before = eventSig(S.events);
   syncAutoEvents();
-  if (moneyChanged || namesChanged || notifyChanged || bannersChanged || budgetChanged || docsChanged || safetyChanged || extraChanged || eventSig(S.events) !== before || tidyLoc()) save();
+  if (moneyChanged || zoneChanged || namesChanged || notifyChanged || bannersChanged || budgetChanged || docsChanged || safetyChanged || extraChanged || eventSig(S.events) !== before || tidyLoc()) save();
 }
 function announceConflicts() {
   if (!unlocked || !S || !S.cal) return;
@@ -2304,7 +2295,7 @@ function parseTimeToken(s) {
   return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
 }
 function parseRoster(text, fromISO) {
-  const from = fromISO || hobartToday();
+  const from = fromISO || homeToday();
   const out = [];
   String(text || '').split(/\r?\n/).forEach(line => {
     line = line.trim();
@@ -2325,29 +2316,9 @@ function parseRoster(text, fromISO) {
   return out;
 }
 function parseICS(text) {
-  const out = [];
-  String(text || '').replace(/\r\n[ \t]/g, '').split(/BEGIN:VEVENT/i).slice(1).forEach(block => {
-    const lines = block.split(/END:VEVENT/i)[0].split(/\r?\n/);
-    const val = k => { const ln = lines.find(l => l.toUpperCase().startsWith(k)); if (!ln) return ''; const i = ln.indexOf(':'); return i < 0 ? '' : ln.slice(i + 1).trim().replace(/\\n/gi, ' ').replace(/\\,/g, ','); };
-    const ds = val('DTSTART'), de = val('DTEND');
-    const one = raw => {
-      const m = String(raw).match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
-      if (!m) return null;
-      const date = `${m[1]}-${m[2]}-${m[3]}`;
-      if (!m[4]) return { date, time: '00:00', allDay: true };
-      if (/Z$/i.test(raw)) { const p = hobartNowParts(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]))); return { date: p.iso, time: p.hh + ':' + p.mm, allDay: false }; }
-      return { date, time: m[4] + ':' + m[5], allDay: false };
-    };
-    const a = one(ds); if (!a) return;
-    const b = de ? one(de) : null;
-    let start, end, allDay;
-    if (a.allDay) { allDay = true; start = a.date + 'T00:00'; end = (b && b.allDay ? b.date : addDays(a.date, 1)) + 'T00:00'; if (end <= start) end = addDays(a.date, 1) + 'T00:00'; }
-    else { allDay = false; start = a.date + 'T' + a.time; end = b && !b.allDay ? b.date + 'T' + b.time : span(a.date, a.time, plusMinutes(a.time, 60)).end; if (end <= start) end = addDays(a.date, 1) + 'T' + (b && b.time ? b.time : a.time); }
-    out.push({ title: val('SUMMARY') || t("Imported event"), start, end, allDay, loc: val('LOCATION') });
-  });
-  return out;
+  return Time.parseIcsEvents(text, homeZone()).map(e => ({ ...e, title: e.title || t("Imported event") }));
 }
-function cursor() { if (!calCursor) calCursor = hobartToday(); return calCursor; }
+function cursor() { if (!calCursor) calCursor = homeToday(); return calCursor; }
 function clashMark(e) {
   const state = clashState(e);
   if (state === 'open') return `<span class="clash-dot" title="${esc(t('cal.clashMark'))}">!</span>`;
@@ -2403,7 +2374,7 @@ function dayCell(d, day, today, budgetOnly) {
 }
 function monthView(day, budgetOnly) {
   const cells = monthCells(day);
-  const today = hobartToday();
+  const today = homeToday();
   const grid = cells.map(d => dayCell(d, day, today, budgetOnly)).join('');
   const list = dayEvents(day, budgetOnly);
   return `${navRow(monthLabel(day), 'month')}<div class="cal-grid cal-dow">${weekDayOrder().map(wd => `<span>${esc(weekdayName(wd, 'narrow'))}</span>`).join('')}</div><div class="cal-grid">${grid}</div>
@@ -2422,7 +2393,7 @@ function dayView(day, budgetOnly) {
 }
 function weekView(day, budgetOnly) {
   const start = startOfWeek(day);
-  const today = hobartToday();
+  const today = homeToday();
   const cols = weekDayOrder().map((wd, idx) => {
     const d = addDays(start, idx);
     const ev = dayEvents(d, budgetOnly);
@@ -2441,7 +2412,7 @@ function agendaView(day, budgetOnly) {
   let html = '', last = '';
   items.forEach(e => {
     const d = e.start.slice(0, 10);
-    if (d !== last) { if (last) html += '</div>'; html += `<div class="sec-h"><h2>${esc(fmtDay(d))}${d === hobartToday() ? esc(t('cal.todayMark')) : ''}</h2></div><div class="list">`; last = d; }
+    if (d !== last) { if (last) html += '</div>'; html += `<div class="sec-h"><h2>${esc(fmtDay(d))}${d === homeToday() ? esc(t('cal.todayMark')) : ''}</h2></div><div class="list">`; last = d; }
     html += eventRow(e);
   });
   return html + '</div>';
@@ -2509,7 +2480,7 @@ function renderBudgetCal() {
 }
 function calNav(el) {
   const day = cursor();
-  if (el.dataset.today) calCursor = hobartToday();
+  if (el.dataset.today) calCursor = homeToday();
   else if (el.dataset.m) {
     const [y, m, d] = day.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1 + Number(el.dataset.m), 1));
@@ -2679,7 +2650,7 @@ function linkCalendarSilent(name) {
   if (!S.cal.linked) S.cal.linked = {};
   if (S.cal.linked[name]) return false;
   S.cal.linked[name] = true;
-  const day = addDays(hobartToday(), 3);
+  const day = addDays(homeToday(), 3);
   S.events.push({ id: uid(), title: name + t(" sample: Team catch-up"), start: day + 'T14:00', end: day + 'T14:45', allDay: false, source: 'import', sourceLabel: name, auto: false, hidden: false, color: '#64748b', reminderMin: 15, loc: '', notes: t("Demo event. Nothing was read from ") + name + '.' });
   return true;
 }
@@ -2693,7 +2664,7 @@ function apptSection() {
 }
 function editAppt(id) {
   const a = id && (S.medical.appointments || []).find(x => x.id === id);
-  const date = a ? a.start.slice(0, 10) : hobartToday();
+  const date = a ? a.start.slice(0, 10) : homeToday();
   const start = a ? a.start.slice(11, 16) : '10:00';
   const end = a ? a.end.slice(11, 16) : '10:30';
   formSheet({ title: a ? t("Edit appointment") : t("Add appointment"), fields: [{ k: 'title', label: 'Appointment', req: true, ph: t("e.g. GP checkup") }, { k: 'date', label: 'Date', type: 'date', req: true }, { k: 'start', label: 'Start', type: 'time', req: true }, { k: 'end', label: 'End', type: 'time', req: true }, { k: 'place', label: 'Place' }, { k: 'notes', label: 'Notes', type: 'textarea' }],
@@ -2708,16 +2679,16 @@ function schedSection() {
 function editSched(id) {
   const p = id && (S.scheduled || []).find(x => x.id === id);
   formSheet({ title: p ? t("Edit scheduled payment") : t("Scheduled payment"), intro: t("Demo reminder only. No money leaves your account."), fields: [{ k: 'name', label: t("What is it?"), req: true, ph: 'e.g. Rent' }, { k: 'amount', label: 'Amount', type: 'number', step: '0.01', req: true, im: 'decimal' }, { k: 'currency', label: 'Currency', type: 'select', options: currencyChoices() }, { k: 'every', label: 'Repeats', type: 'select', options: [['weekly', t("Every week")], ['fortnight', t("Every fortnight")], ['monthly', t("Every month")]] }, { k: 'next', label: t("Next date"), type: 'date', req: true }],
-    values: { currency: homeCurrency(), every: 'fortnight', next: hobartToday(), ...(p || {}) },
+    values: { currency: homeCurrency(), every: 'fortnight', next: homeToday(), ...(p || {}) },
     onSave: v => { if (!(v.amount > 0) || !v.next) { toast(t("Add an amount and a date")); return false; } v.amount = Math.abs(v.amount); v.currency = v.currency || homeCurrency(); if (p) Object.assign(p, v); else S.scheduled.push({ id: uid(), ...v }); toast(t("Saved to your calendar")); },
     danger: p ? { label: t("Delete schedule"), fn: () => { S.scheduled = S.scheduled.filter(x => x.id !== id); } } : null });
 }
 
 /* work schedule wizard */
 function workState() {
-  if (!work) work = { step: 'menu', jobId: '', mode: '95', until: addDays(hobartToday(), 27), days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00', date: hobartToday(), text: '' };
-  if (!work.until) work.until = addDays(hobartToday(), 27);
-  if (!work.date) work.date = hobartToday();
+  if (!work) work = { step: 'menu', jobId: '', mode: '95', until: addDays(homeToday(), 27), days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00', date: homeToday(), text: '' };
+  if (!work.until) work.until = addDays(homeToday(), 27);
+  if (!work.date) work.date = homeToday();
   return work;
 }
 function selectedJob() { const w = workState(); return S.jobs.find(j => j.id === w.jobId) || S.jobs[0] || null; }
@@ -2728,7 +2699,7 @@ function shiftEvent(job, date, start, end, title) {
 }
 function buildDrafts() {
   const w = workState(); const job = selectedJob(); if (!job) return [];
-  const from = hobartToday();
+  const from = homeToday();
   if (w.mode === '95') return eachDate(from, w.until, [1, 2, 3, 4, 5]).map(d => shiftEvent(job, d, '09:00', '17:00'));
   if (w.mode === 'night') return eachDate(from, w.until, [1, 2, 3, 4, 5]).map(d => shiftEvent(job, d, '22:00', '06:00'));
   if (w.mode === 'rotate') {
@@ -2766,7 +2737,7 @@ function readWorkFields() {
 function workSave() { readWorkFields(); confirmDrafts(buildDrafts()); }
 function workDay(d) { const w = workState(); w.days = w.days.includes(d) ? w.days.filter(x => x !== d) : w.days.concat(d); render(); }
 function copyLastWeek() {
-  const mon = mondayOf(hobartToday()), prev = addDays(mon, -7);
+  const mon = mondayOf(homeToday()), prev = addDays(mon, -7);
   const shifts = S.events.filter(e => e.source === 'shift' && e.start.slice(0, 10) >= prev && e.start.slice(0, 10) < mon);
   if (!shifts.length) return toast(t("No shifts last week to copy"));
   const drafts = shifts.map(s => { const j = S.jobs.find(x => x.id === s.jobId) || selectedJob() || { id: s.jobId || uid(), name: s.title, color: s.color || '#0f766e' }; return shiftEvent(j, addDays(s.start.slice(0, 10), 7), s.start.slice(11, 16), s.end.slice(11, 16), s.title); });
@@ -2904,7 +2875,7 @@ function renderLocation() {
   const skipped = S.contacts.filter(c => !c.blocked && !c.premium).length;
   const picks = selected.length ? selected.map(c => `<span class="pick">${esc(c.name)} <button type="button" data-act="locRemove" data-id="${c.id}" aria-label="Remove ${esc(c.name)}">${ic('x', 16)}</button></span>`).join('') : "<span class=\"muted\">" + esc(t("No one selected yet")) + "</span>";
   const list = premiumContacts.length ? premiumContacts.map(c => { const on = S.loc.ids.includes(c.id); return `<button class="li" data-act="locTick" data-id="${c.id}" aria-pressed="${on}">${on ? ic('check') : ic('plus')}<span class="grow"><b>${esc(c.name)}</b><span>${on ? 'Selected' : t("Tap to select")} · demo pin at ${esc(demoPlace(c).label)}</span></span></button>`; }).join('') : "<p class=\"empty\">" + esc(t("No Premium contacts yet. Edit a contact and turn on LifeHub Premium (demo) if you want to share with them.")) + "</p>";
-  const untilTxt = S.loc.mode === '1h' && S.loc.until ? ' until ' + new Date(S.loc.until).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) : '';
+  const untilTxt = S.loc.mode === '1h' && S.loc.until ? ' until ' + new Date(S.loc.until).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: homeZone() }) : '';
   const who = selected.map(c => c.name.split(' ')[0]).join(', ');
   const body = `<div data-screen="location">${S.loc.on ? `<div class="share-on" data-role="sharing">${ic('pin', 18)} Sharing is on${esc(untilTxt)} with ${esc(who)}</div>` : `<div class="notice blue">${ic('shield', 18)}<div>Sharing is off. Tick each person, choose how long, then start. There is no option to share with everyone.</div></div>`}
     <div id="locMap" role="region" aria-label="${esc(t('Map'))}"></div><p id="locAddr" class="small" style="margin:0 0 4px">${esc(t("Finding your position…"))}</p>
@@ -2926,7 +2897,7 @@ function renderLocation() {
 /* ---------- budget planner ---------- */
 const FREE_GOALS = 3;
 let budgetMonth = '';
-function bMonth() { return budgetMonth || hobartToday().slice(0, 7); }
+function bMonth() { return budgetMonth || homeToday().slice(0, 7); }
 function shiftMonth(ym, n) {
   const [y, m] = ym.split('-').map(Number);
   const d = new Date(Date.UTC(y, m - 1 + n, 1));
@@ -2970,7 +2941,7 @@ function limitFor(cat, ym) {
   const spent = catAmount(cat, prev);
   return spent < base ? base + (base - spent) : base;
 }
-function spendDate(ym) { const t = hobartToday(); return t.slice(0, 7) === ym ? t : ym + '-01'; }
+function spendDate(ym) { const t = homeToday(); return t.slice(0, 7) === ym ? t : ym + '-01'; }
 function budgetBar(pct, kind) {
   const p = Math.max(0, Math.min(pct, 100));
   const cls = kind === 'blue' ? 'blue' : pct >= 100 ? 'red' : pct >= alertLevel() ? 'amber' : 'green';
@@ -3055,7 +3026,7 @@ function renderBudgetTools() {
       months.push({ m, spent });
     }
     const peak = Math.max(1, ...months.map(x => x.spent));
-    const today = hobartToday();
+    const today = homeToday();
     const day = today.slice(0, 7) === ym ? Math.max(1, Number(today.slice(8))) : daysInMonth(ym);
     const spentNow = exp.reduce((a, c) => a + catAmount(c, ym), 0);
     const pace = spentNow / day * daysInMonth(ym);
@@ -3274,9 +3245,8 @@ async function importBudget() {
     const kind = /income/i.test(pick(r, 'kind', 'type')) ? 'income' : 'expense';
     let c = S.budget.categories.find(x => x.name.toLowerCase() === name.toLowerCase());
     if (!c) { c = { id: uid(), name, kind, group: '', limit: 0 }; S.budget.categories.push(c); }
-    const dt = new Date(pick(r, 'date'));
     const code = String(pick(r, 'currency', 'ccy') || '').toUpperCase();
-    S.budget.entries.push({ id: uid(), catId: c.id, amount: Math.abs(amount), currency: /^[A-Z]{3}$/.test(code) ? code : S.budget.currency, date: isNaN(dt) ? todayISO() : dt.toISOString().slice(0, 10), note: pick(r, 'note', 'desc', 'description') || '' });
+    S.budget.entries.push({ id: uid(), catId: c.id, amount: Math.abs(amount), currency: /^[A-Z]{3}$/.test(code) ? code : S.budget.currency, date: dateKey(pick(r, 'date')), note: pick(r, 'note', 'desc', 'description') || '' });
     n++;
   });
   save(); render(); toast('Imported ' + n + ' row' + (n === 1 ? '' : 's'));
@@ -3817,7 +3787,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.8';
+const APP_VERSION = '1.7.9';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -3903,7 +3873,7 @@ function setupUpdates() {
 
 /* ---------- clock, travel, money graph, import, level up ---------- */
 const WORLD_ZONES = [['Pacific/Honolulu', 'Honolulu'], ['America/Los_Angeles', ['Los', 'Angeles'].join(' ')], ['America/Denver', 'Denver'], ['America/Chicago', 'Chicago'], ['America/New_York', ['New', 'York'].join(' ')], ['America/Sao_Paulo', ['Sao', 'Paulo'].join(' ')], ['Europe/London', 'London'], ['Europe/Paris', 'Paris'], ['Europe/Athens', 'Athens'], ['Africa/Johannesburg', 'Johannesburg'], ['Asia/Dubai', 'Dubai'], ['Asia/Kolkata', 'Kolkata'], ['Asia/Bangkok', 'Bangkok'], ['Asia/Singapore', 'Singapore'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Perth', 'Perth'], ['Australia/Adelaide', 'Adelaide'], ['Australia/Sydney', 'Sydney'], ['Pacific/Auckland', 'Auckland']];
-function deviceZone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } }
+function deviceZone() { return Time.deviceZone(); }
 function clockNow(zone) {
   const z = zone || deviceZone();
   const hour = S && S.settings && S.settings.clockHour;
@@ -3970,6 +3940,7 @@ function watchTravel() {
   const next = regionForZone(z);
   const remember = () => { if (S && S.profile && S.profile.seenZone !== z) { S.profile.seenZone = z; save(); } };
   if (!next || next === S.profile.region) {
+    if (next && next === S.profile.region) S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'same');
     remember();
     if (!next) openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.noRegion', { zone: z }))}</p><button class="btn primary full" data-close>${esc(t('clock.keep'))}</button>`);
     return;
@@ -3978,12 +3949,13 @@ function watchTravel() {
   openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.travelBody', { zone: z, region: regionLabel(next) }))}</p><label class="fld chk"><input id="swCur" type="checkbox" checked><span>${esc(t('clock.switchCur', { code: nextCur }))}</span></label><button class="btn primary full" id="yesR">${esc(t('clock.updateRegion'))}</button><button class="btn full" id="noR" style="margin-top:8px">${esc(t('clock.keep'))}</button>`, el => {
     $('#yesR', el).onclick = () => {
       S.profile.region = next; S.profile.seenZone = z;
+      S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'update');
       const meta = metaOf(activeId); if (meta) { meta.region = next; writeMeta(meta); }
       const box = $('#swCur', el);
       if (box && box.checked && nextCur && nextCur !== homeCurrency()) setHomeMoney(homeLocale(), nextCur);
       closeSheet(true); save(); render();
     };
-    $('#noR', el).onclick = () => { S.profile.seenZone = z; closeSheet(true); save(); };
+    $('#noR', el).onclick = () => { S.profile.seenZone = z; S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'keep'); closeSheet(true); save(); };
   }, remember);
 }
 let batteryLow = false;
@@ -4065,7 +4037,7 @@ function monthShort(ym) {
 function financeSeries(span) {
   const count = span === 6 ? 6 : 3;
   const months = [];
-  const end = hobartToday().slice(0, 7);
+  const end = homeToday().slice(0, 7);
   for (let i = count - 1; i >= 0; i--) {
     const key = shiftMonth(end, -i);
     months.push({ key, label: monthShort(key), income: 0, spend: 0, save: 0 });
@@ -4657,7 +4629,7 @@ async function routeImport(file) {
   let rows = [];
   try { rows = parseCSV(txt); } catch (e) { rows = []; }
   if (rows.length && looksMoney(rows)) {
-    pushBankRows(rows.map(r => ({ amount: parseFloat(String(pick(r, 'amount', 'value', 'debit', 'credit')).replace(/[^\d.-]/g, '')), desc: pick(r, 'desc', 'narrative', 'detail', 'payee', 'name') || 'Imported', date: (d => isNaN(d) ? todayISO() : d.toISOString().slice(0, 10))(new Date(pick(r, 'date'))) })));
+    pushBankRows(rows.map(r => ({ amount: parseFloat(String(pick(r, 'amount', 'value', 'debit', 'credit')).replace(/[^\d.-]/g, '')), desc: pick(r, 'desc', 'narrative', 'detail', 'payee', 'name') || 'Imported', date: dateKey(pick(r, 'date')) })));
     return;
   }
   if (rows.length && looksContact(rows)) { addImported(rows.map(r => ({ name: r.name || pick(r, 'name'), phone: pick(r, 'phone', 'mobile', 'tel'), email: pick(r, 'mail') }))); toast(t('imp.sorted', { section: t('imp.sectionContacts') })); return; }
@@ -5067,5 +5039,5 @@ async function boot() {
 boot();
 document.addEventListener('input', invalidateCache, true);
 scheduleRefresh();
-window.LifeHub = { version: APP_VERSION, isPremium: () => isPremium(), showUpdateBanner, safeToReload, addDocFiles, matchAppLink, linkCheckContext, ensureCatalog, detectMoney, formatMoney, matchLang: LH.matchLang, t, push: { config: PUSH_CONFIG, enable: enableWebPush }, cal: { parseRoster, parseICS, rangesOverlap, onDay, weekStart } };
+window.LifeHub = { version: APP_VERSION, isPremium: () => isPremium(), showUpdateBanner, safeToReload, addDocFiles, matchAppLink, linkCheckContext, ensureCatalog, detectMoney, formatMoney, matchLang: LH.matchLang, t, push: { config: PUSH_CONFIG, enable: enableWebPush }, cal: { parseRoster, parseICS, rangesOverlap, onDay, weekStart, homeZone } };
 })();

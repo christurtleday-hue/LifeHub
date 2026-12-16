@@ -318,7 +318,7 @@
   "set.terms": "이용 약관",
   "set.support": "지원",
   "set.delete": "데이터 삭제",
-  "set.version": "LifeHub 프로토타입 v{v} · {net} · 설치된 앱은 스스로 업데이트됩니다. 날짜는 Australia/Hobart 시간을 사용합니다.",
+  "set.version": "LifeHub 프로토타입 v{v} · {net} · 설치된 앱은 스스로 업데이트됩니다. 날짜는 내 시간대를 따릅니다.",
   "set.langSaved": "언어를 업데이트했습니다",
   "safety.title": "안전 확인",
   "safety.blocked": "차단",

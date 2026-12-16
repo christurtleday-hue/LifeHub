@@ -318,7 +318,7 @@
   "set.terms": "ข้อกำหนดการใช้งาน",
   "set.support": "ช่วยเหลือ",
   "set.delete": "ลบข้อมูลของคุณ",
-  "set.version": "ต้นแบบ LifeHub v{v} · {net} · สำเนาที่ติดตั้งอัปเดตเอง วันที่ใช้เวลา Australia/Hobart",
+  "set.version": "ต้นแบบ LifeHub v{v} · {net} · สำเนาที่ติดตั้งอัปเดตเอง วันที่ใช้เขตเวลาของคุณ",
   "set.langSaved": "อัปเดตภาษาแล้ว",
   "safety.title": "ตรวจความปลอดภัย",
   "safety.blocked": "ถูกบล็อก",

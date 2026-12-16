@@ -318,7 +318,7 @@
   "set.terms": "استعمال کی شرائط",
   "set.support": "مدد",
   "set.delete": "اپنا ڈیٹا حذف کریں",
-  "set.version": "LifeHub کا نمونہ v{v} · {net} · انسٹال شدہ کاپیاں خود اپ ڈیٹ ہوتی ہیں۔ تاریخیں Australia/Hobart کا وقت استعمال کرتی ہیں۔",
+  "set.version": "LifeHub کا نمونہ v{v} · {net} · انسٹال شدہ کاپیاں خود اپ ڈیٹ ہوتی ہیں۔ تاریخیں آپ کے ٹائم زون پر چلتی ہیں۔",
   "set.langSaved": "زبان اپ ڈیٹ ہو گئی",
   "safety.title": "حفاظتی جانچ",
   "safety.blocked": "روک دیا گیا",

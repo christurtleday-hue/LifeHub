@@ -318,7 +318,7 @@
   "set.terms": "ব্যবহারের শর্ত",
   "set.support": "সহায়তা",
   "set.delete": "আপনার তথ্য মুছুন",
-  "set.version": "LifeHub প্রোটোটাইপ v{v} · {net} · ইনস্টল করা কপি নিজে আপডেট হয়। তারিখ Australia/Hobart সময় ব্যবহার করে।",
+  "set.version": "LifeHub প্রোটোটাইপ v{v} · {net} · ইনস্টল করা কপি নিজে আপডেট হয়। তারিখ আপনার সময় অঞ্চল ব্যবহার করে।",
   "set.langSaved": "ভাষা আপডেট হয়েছে",
   "safety.title": "নিরাপত্তা যাচাই",
   "safety.blocked": "আটকানো",
