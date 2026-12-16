@@ -318,7 +318,7 @@
   "set.terms": "Ketentuan Penggunaan",
   "set.support": "Bantuan",
   "set.delete": "Hapus datamu",
-  "set.version": "Prototipe LifeHub v{v} · {net} · Salinan yang terpasang memperbarui diri sendiri. Tanggal memakai waktu Australia/Hobart.",
+  "set.version": "Prototipe LifeHub v{v} · {net} · Salinan yang terpasang memperbarui diri sendiri. Tanggal mengikuti zona waktu Anda.",
   "set.langSaved": "Bahasa diperbarui",
   "safety.title": "Pemeriksaan keamanan",
   "safety.blocked": "Diblokir",

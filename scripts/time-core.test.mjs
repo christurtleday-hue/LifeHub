@@ -1,0 +1,163 @@
+import assert from 'assert';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const Time = require('../time-core.js');
+const here = fileURLToPath(import.meta.url);
+
+const ZONES = ['Australia/Hobart', 'America/New_York', 'Asia/Kolkata'];
+const MORNING = new Date('2026-12-15T21:00:00Z');
+const EVENING = new Date('2026-12-17T01:30:00Z');
+
+assert.equal(Time.dayISO(MORNING, 'Australia/Hobart'), '2026-12-16');
+assert.equal(Time.dayISO(MORNING, 'America/New_York'), '2026-12-15');
+assert.equal(Time.dayISO(MORNING, 'Asia/Kolkata'), '2026-12-16');
+assert.equal(Time.dayISO(MORNING, 'UTC'), '2026-12-15');
+assert.equal(Time.dayISO(EVENING, 'America/New_York'), '2026-12-16');
+assert.equal(Time.dayISO(EVENING, 'UTC'), '2026-12-17');
+assert.equal(Time.dayISO(EVENING, 'Asia/Kolkata'), '2026-12-17');
+
+assert.equal(Time.calendarDate('2026-12-16', 'America/New_York'), '2026-12-16');
+assert.equal(Time.calendarDate('2026-12-16T22:00:00', 'America/New_York'), '2026-12-16');
+assert.equal(Time.calendarDate('', 'America/New_York'), '');
+
+function oldHobart(stamp) {
+  const [ds, ts] = stamp.split('T');
+  const [y, m, d] = ds.split('-').map(Number);
+  const [hh, mm] = ts.split(':').map(Number);
+  for (const off of [11, 10, 12]) {
+    const utc = Date.UTC(y, m - 1, d, hh - off, mm);
+    const p = Time.parts(new Date(utc), 'Australia/Hobart');
+    if (p.iso === ds && p.hour === hh && p.minute === mm) return utc;
+  }
+  return Date.UTC(y, m - 1, d, hh - 11, mm);
+}
+let compared = 0;
+for (let month = 0; month < 12; month++) {
+  const days = new Date(Date.UTC(2026, month + 1, 0)).getUTCDate();
+  for (let day = 1; day <= days; day++) {
+    for (let hour = 0; hour < 24; hour++) {
+      const stamp = `2026-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:30`;
+      const next = Time.wallToUtc(stamp, 'Australia/Hobart');
+      const back = Time.parts(new Date(next), 'Australia/Hobart');
+      const exists = back.iso + 'T' + back.hh + ':' + back.mm === stamp;
+      if (exists) assert.equal(next, oldHobart(stamp), stamp);
+      else assert.equal(stamp, '2026-10-04T02:30');
+      compared++;
+    }
+  }
+}
+assert.equal(compared, 365 * 24);
+assert.equal(new Date(Time.wallToUtc('2026-10-04T02:30', 'Australia/Hobart')).toISOString(), '2026-10-03T16:00:00.000Z');
+assert.equal(Time.parts(new Date(Time.wallToUtc('2026-04-05T02:30', 'Australia/Hobart')), 'Australia/Hobart').iso, '2026-04-05');
+
+const made = {
+  'Australia/Hobart': ['2026-12-15T22:00:00.000Z', '2026-12-15T21:30:00.000Z'],
+  'America/New_York': ['2026-12-16T14:00:00.000Z', '2026-12-16T13:30:00.000Z'],
+  'Asia/Kolkata': ['2026-12-16T03:30:00.000Z', '2026-12-16T03:00:00.000Z']
+};
+for (const zone of ZONES) {
+  const ev = Time.makeTimed('2026-12-16', '09:00', '10:00', 30, zone);
+  assert.equal(ev.start, '2026-12-16T09:00');
+  assert.equal(ev.end, '2026-12-16T10:00');
+  assert.equal(new Date(Time.wallToUtc(ev.start, zone)).toISOString(), made[zone][0], zone + ' start');
+  assert.equal(new Date(ev.reminderUtc).toISOString(), made[zone][1], zone + ' reminder');
+  const night = Time.makeTimed('2026-07-15', '22:00', '06:00', 60, zone);
+  assert.equal(night.end, '2026-07-16T06:00');
+  assert.equal(new Date(night.reminderUtc).toISOString(), new Date(Time.wallToUtc(night.start, zone) - 3600000).toISOString());
+}
+
+assert.equal(new Date(Time.wallToUtc('2026-07-15T09:00', 'Australia/Hobart')).toISOString(), '2026-07-14T23:00:00.000Z');
+assert.equal(new Date(Time.wallToUtc('2026-01-15T09:00', 'Australia/Hobart')).toISOString(), '2026-01-14T22:00:00.000Z');
+assert.equal(new Date(Time.wallToUtc('2026-07-15T09:00', 'America/New_York')).toISOString(), '2026-07-15T13:00:00.000Z');
+assert.equal(new Date(Time.wallToUtc('2026-01-15T09:00', 'America/New_York')).toISOString(), '2026-01-15T14:00:00.000Z');
+assert.equal(new Date(Time.wallToUtc('2026-07-15T09:00', 'Asia/Kolkata')).toISOString(), '2026-07-15T03:30:00.000Z');
+assert.equal(new Date(Time.wallToUtc('2026-01-15T09:00', 'Australia/Adelaide')).toISOString(), '2026-01-14T22:30:00.000Z');
+
+const ics = [
+  'BEGIN:VCALENDAR',
+  'BEGIN:VEVENT',
+  'DTSTART:20261216T220000Z',
+  'DTEND:20261216T230000Z',
+  'SUMMARY:Standup',
+  'END:VEVENT',
+  'END:VCALENDAR'
+].join('\n');
+const imported = {
+  'Australia/Hobart': ['2026-12-17T09:00', '2026-12-17T10:00'],
+  'America/New_York': ['2026-12-16T17:00', '2026-12-16T18:00'],
+  'Asia/Kolkata': ['2026-12-17T03:30', '2026-12-17T04:30']
+};
+for (const zone of ZONES) {
+  const rows = Time.parseIcsEvents(ics, zone);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].title, 'Standup');
+  assert.equal(rows[0].start, imported[zone][0], zone);
+  assert.equal(rows[0].end, imported[zone][1], zone);
+  assert.equal(new Date(Time.reminderUtc(rows[0].start, 30, zone)).toISOString(), new Date(Time.wallToUtc(rows[0].start, zone) - 1800000).toISOString());
+}
+const floating = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000\nDTEND:20261216T100000\nSUMMARY:Local\nEND:VEVENT', 'Asia/Kolkata');
+assert.equal(floating[0].start, '2026-12-16T09:00');
+const shifted = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000-0500\nSUMMARY:Offset\nEND:VEVENT', 'Asia/Kolkata');
+assert.equal(shifted[0].start, '2026-12-16T19:30');
+const allDay = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261216\nSUMMARY:Holiday\nEND:VEVENT', 'America/New_York');
+assert.equal(allDay[0].allDay, true);
+assert.equal(allDay[0].start, '2026-12-16T00:00');
+
+const stored = [{ id: 'a', start: '2026-12-16T09:00', end: '2026-12-16T10:00' }];
+assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'keep'), 'Australia/Hobart');
+assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'none'), 'Australia/Hobart');
+assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'update'), 'Europe/London');
+assert.equal(Time.nextHomeZone('America/New_York', 'America/Chicago', 'same'), 'America/Chicago');
+assert.deepEqual(stored.map(e => e.start), ['2026-12-16T09:00']);
+
+if (process.env.LH_TZ_CHILD) {
+  const want = {
+    'Australia/Hobart': { morning: '2026-12-16', utcMorning: '2026-12-15' },
+    'America/New_York': { evening: '2026-12-16', utcEvening: '2026-12-17' },
+    'Asia/Kolkata': { morning: '2026-12-16', utcMorning: '2026-12-15' },
+    'Asia/Calcutta': { morning: '2026-12-16', utcMorning: '2026-12-15' }
+  };
+  const zone = Time.deviceZone();
+  const row = want[zone];
+  assert.ok(row, 'unexpected device zone ' + zone);
+  const oldDay = instant => {
+    const x = new Date(instant);
+    x.setDate(x.getDate());
+    return x.toISOString().slice(0, 10);
+  };
+  if (row.morning) {
+    assert.equal(Time.dayISO(MORNING, zone), row.morning);
+    assert.equal(oldDay(MORNING), row.utcMorning);
+    assert.notEqual(oldDay(MORNING), row.morning);
+    const ev = Time.makeTimed(Time.dayISO(MORNING, zone), '09:00', '10:00', 30, zone);
+    assert.equal(ev.start.slice(0, 10), row.morning);
+  }
+  if (row.evening) {
+    assert.equal(Time.dayISO(EVENING, zone), row.evening);
+    assert.equal(oldDay(EVENING), row.utcEvening);
+    assert.notEqual(oldDay(EVENING), row.evening);
+  }
+  const key = zone === 'Asia/Calcutta' ? 'Asia/Kolkata' : zone;
+  const rows = Time.parseIcsEvents(ics, zone);
+  assert.equal(rows[0].start, imported[key][0]);
+  console.log('child ok ' + zone);
+  process.exit(0);
+}
+
+for (const tz of ZONES) {
+  const run = spawnSync(process.execPath, [here], {
+    env: { ...process.env, TZ: tz, LH_TZ_CHILD: '1' },
+    encoding: 'utf8'
+  });
+  if (run.status !== 0) {
+    console.error(run.stdout);
+    console.error(run.stderr);
+    process.exit(run.status || 1);
+  }
+  assert.match(run.stdout, new RegExp('child ok ' + tz.replace('/', '\\/') + '|child ok Asia/Calcutta'));
+}
+
+console.log('time-core ok');

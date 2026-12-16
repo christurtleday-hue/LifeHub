@@ -318,7 +318,7 @@
   "set.terms": "Gebruiksvoorwaarden",
   "set.support": "Hulp",
   "set.delete": "Je gegevens wissen",
-  "set.version": "LifeHub-prototype v{v} · {net} · Geïnstalleerde exemplaren werken zichzelf bij. Datums gebruiken de tijd Australia/Hobart.",
+  "set.version": "LifeHub-prototype v{v} · {net} · Geïnstalleerde exemplaren werken zichzelf bij. Datums volgen jouw tijdzone.",
   "set.langSaved": "Taal bijgewerkt",
   "safety.title": "Veiligheidscontrole",
   "safety.blocked": "Geblokkeerd",

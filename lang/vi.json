@@ -318,7 +318,7 @@
   "set.terms": "Điều khoản sử dụng",
   "set.support": "Hỗ trợ",
   "set.delete": "Xóa dữ liệu của bạn",
-  "set.version": "Bản thử LifeHub v{v} · {net} · Bản đã cài tự cập nhật. Ngày giờ theo múi Australia/Hobart.",
+  "set.version": "Bản thử LifeHub v{v} · {net} · Bản đã cài tự cập nhật. Ngày giờ theo múi giờ của bạn.",
   "set.langSaved": "Đã cập nhật ngôn ngữ",
   "safety.title": "Kiểm tra an toàn",
   "safety.blocked": "Đã chặn",

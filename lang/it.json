@@ -318,7 +318,7 @@
   "set.terms": "Condizioni d'uso",
   "set.support": "Assistenza",
   "set.delete": "Cancella i tuoi dati",
-  "set.version": "Prototipo LifeHub v{v} · {net} · Le copie installate si aggiornano da sole. Le date usano l'ora Australia/Hobart.",
+  "set.version": "Prototipo LifeHub v{v} · {net} · Le copie installate si aggiornano da sole. Le date seguono il tuo fuso orario.",
   "set.langSaved": "Lingua aggiornata",
   "safety.title": "Controllo di sicurezza",
   "safety.blocked": "Bloccato",

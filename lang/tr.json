@@ -318,7 +318,7 @@
   "set.terms": "Kullanım Koşulları",
   "set.support": "Destek",
   "set.delete": "Verilerini sil",
-  "set.version": "LifeHub prototipi v{v} · {net} · Kurulu kopyalar kendini günceller. Tarihler Australia/Hobart saatini kullanır.",
+  "set.version": "LifeHub prototipi v{v} · {net} · Kurulu kopyalar kendini günceller. Tarihler sizin saat diliminizi kullanır.",
   "set.langSaved": "Dil güncellendi",
   "safety.title": "Güvenlik kontrolü",
   "safety.blocked": "Engellendi",

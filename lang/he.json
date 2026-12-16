@@ -318,7 +318,7 @@
   "set.terms": "תנאי שימוש",
   "set.support": "תמיכה",
   "set.delete": "מחיקת הנתונים שלך",
-  "set.version": "אב־טיפוס LifeHub v{v} · {net} · עותקים מותקנים מתעדכנים לבד. התאריכים לפי שעון Australia/Hobart.",
+  "set.version": "אב־טיפוס LifeHub v{v} · {net} · עותקים מותקנים מתעדכנים לבד. התאריכים לפי אזור הזמן שלך.",
   "set.langSaved": "השפה עודכנה",
   "safety.title": "בדיקת בטיחות",
   "safety.blocked": "חסום",

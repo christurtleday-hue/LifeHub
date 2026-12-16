@@ -318,7 +318,7 @@
   "set.terms": "使用條款",
   "set.support": "支援",
   "set.delete": "刪除你的資料",
-  "set.version": "LifeHub 原型 v{v} · {net} · 裝好的版本會自己更新。日期使用 Australia/Hobart 時間。",
+  "set.version": "LifeHub 原型 v{v} · {net} · 裝好的版本會自己更新。日期使用你的時區。",
   "set.langSaved": "語言已更新",
   "safety.title": "安全檢查",
   "safety.blocked": "已封鎖",

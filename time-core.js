@@ -1,0 +1,180 @@
+/* Civil dates and wall-clock times in any IANA zone. No DOM. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.LifeHubTime = api;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null), function () {
+  'use strict';
+
+  const formatters = new Map();
+
+  function deviceZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+    catch (e) { return 'UTC'; }
+  }
+  function formatter(zone) {
+    let fmt = formatters.get(zone);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: zone, hourCycle: 'h23',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+      formatters.set(zone, fmt);
+    }
+    return fmt;
+  }
+  function validZone(zone) {
+    if (!zone || typeof zone !== 'string') return false;
+    try { formatter(zone); return true; }
+    catch (e) { return false; }
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function parts(date, zone) {
+    const d = date instanceof Date ? date : new Date(date);
+    const tz = validZone(zone) ? zone : 'UTC';
+    const o = {};
+    for (const p of formatter(tz).formatToParts(d)) if (p.type !== 'literal') o[p.type] = p.value;
+    let hour = Number(o.hour);
+    if (hour === 24) hour = 0;
+    const year = Number(o.year), month = Number(o.month), day = Number(o.day);
+    return {
+      year, month, day, hour, minute: Number(o.minute), second: Number(o.second),
+      iso: year + '-' + pad(month) + '-' + pad(day),
+      hh: pad(hour),
+      mm: pad(o.minute)
+    };
+  }
+  function dayISO(date, zone) { return parts(date, zone).iso; }
+  function addDays(iso, n) {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + n));
+    return dt.getUTCFullYear() + '-' + pad(dt.getUTCMonth() + 1) + '-' + pad(dt.getUTCDate());
+  }
+  function offsetMs(zone, utcMs) {
+    const p = parts(new Date(utcMs), zone);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - utcMs;
+  }
+  function splitStamp(stamp) {
+    const m = String(stamp || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (!m) return null;
+    return { y: +m[1], mo: +m[2], d: +m[3], hh: +(m[4] || 0), mm: +(m[5] || 0), ss: +(m[6] || 0), iso: m[1] + '-' + m[2] + '-' + m[3] };
+  }
+  function sameWall(utcMs, bits, zone) {
+    const p = parts(new Date(utcMs), zone);
+    return p.iso === bits.iso && p.hour === bits.hh && p.minute === bits.mm && p.second === bits.ss;
+  }
+  /* Wall clock in `zone` to UTC milliseconds. DST folds keep the earlier instant.
+     A missing civil time (spring forward) lands on the first real minute after the gap. */
+  function wallToUtc(stamp, zone) {
+    const bits = splitStamp(stamp);
+    if (!bits) return NaN;
+    const z = validZone(zone) ? zone : 'UTC';
+    const localAsUtc = Date.UTC(bits.y, bits.mo - 1, bits.d, bits.hh, bits.mm, bits.ss);
+    const off0 = offsetMs(z, localAsUtc);
+    let utc = localAsUtc - off0;
+    const off1 = offsetMs(z, utc);
+    if (off1 !== off0) utc = localAsUtc - off1;
+    const off2 = offsetMs(z, utc);
+    if (off2 === off1 && sameWall(utc, bits, z) && offsetMs(z, utc - 7200000) === off1 && offsetMs(z, utc + 7200000) === off1) return utc;
+    const offs = new Set([off0, off1, off2]);
+    for (const dm of [-180, -120, -90, -60, -30, 30, 60, 90, 120, 180]) offs.add(offsetMs(z, utc + dm * 60000));
+    const hits = [];
+    offs.forEach(off => {
+      const cand = localAsUtc - off;
+      if (sameWall(cand, bits, z)) hits.push(cand);
+    });
+    if (hits.length) return Math.min.apply(null, hits);
+    const target = bits.hh * 60 + bits.mm;
+    for (let dm = -180; dm <= 180; dm++) {
+      const cand = utc + dm * 60000;
+      const p = parts(new Date(cand), z);
+      if (p.iso === bits.iso && (p.hour * 60 + p.minute) >= target) return cand - p.second * 1000;
+    }
+    return utc;
+  }
+  function reminderUtc(stamp, minutesBefore, zone) {
+    const mins = Number(minutesBefore);
+    if (Number.isNaN(mins)) return NaN;
+    return wallToUtc(stamp, zone) - mins * 60000;
+  }
+  function span(date, start, end) {
+    const endDate = end <= start ? addDays(date, 1) : date;
+    return { start: date + 'T' + start, end: endDate + 'T' + end };
+  }
+  function makeTimed(date, start, end, reminderMin, zone) {
+    const sp = span(date, start, end);
+    return { start: sp.start, end: sp.end, allDay: false, reminderUtc: reminderUtc(sp.start, reminderMin, zone) };
+  }
+  /* Keep the written calendar date. A UTC round-trip shifts evenings and early mornings. */
+  function calendarDate(value, zone) {
+    const s = String(value ?? '').trim();
+    const pref = s.match(/^(\d{4}-\d{2}-\d{2})\b/);
+    if (pref) return pref[1];
+    const dt = value instanceof Date ? value : new Date(s);
+    if (!s || Number.isNaN(dt.getTime())) return '';
+    return dayISO(dt, zone);
+  }
+  function readIcsStamp(raw, zone) {
+    const text = String(raw || '').trim();
+    const m = text.match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?/);
+    if (!m) return null;
+    const date = m[1] + '-' + m[2] + '-' + m[3];
+    if (!m[4]) return { date, time: '00:00', allDay: true };
+    const rest = text.slice((m.index || 0) + m[0].length);
+    const off = rest.match(/^([+-])(\d{2}):?(\d{2})/);
+    if (/^z/i.test(rest) || off) {
+      let utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+      if (off) utc -= (off[1] === '-' ? -1 : 1) * ((+off[2]) * 60 + (+off[3])) * 60000;
+      const p = parts(new Date(utc), zone);
+      return { date: p.iso, time: p.hh + ':' + p.mm, allDay: false };
+    }
+    return { date, time: m[4] + ':' + m[5], allDay: false };
+  }
+  function plusMinutes(hm, mins) {
+    const bits = String(hm || '').split(':').map(Number);
+    const t = Math.min(bits[0] * 60 + (bits[1] || 0) + mins, 23 * 60 + 59);
+    return pad(Math.floor(t / 60)) + ':' + pad(t % 60);
+  }
+  function parseIcsEvents(text, zone) {
+    const out = [];
+    const z = validZone(zone) ? zone : 'UTC';
+    String(text || '').replace(/\r\n[ \t]/g, '').split(/BEGIN:VEVENT/i).slice(1).forEach(block => {
+      const lines = block.split(/END:VEVENT/i)[0].split(/\r?\n/);
+      const val = k => {
+        const ln = lines.find(l => l.toUpperCase().startsWith(k));
+        if (!ln) return '';
+        const i = ln.indexOf(':');
+        return i < 0 ? '' : ln.slice(i + 1).trim().replace(/\\n/gi, ' ').replace(/\\,/g, ',');
+      };
+      const a = readIcsStamp(val('DTSTART'), z);
+      if (!a) return;
+      const b = val('DTEND') ? readIcsStamp(val('DTEND'), z) : null;
+      let start, end, allDay;
+      if (a.allDay) {
+        allDay = true;
+        start = a.date + 'T00:00';
+        end = (b && b.allDay ? b.date : addDays(a.date, 1)) + 'T00:00';
+        if (end <= start) end = addDays(a.date, 1) + 'T00:00';
+      } else {
+        allDay = false;
+        start = a.date + 'T' + a.time;
+        end = b && !b.allDay ? b.date + 'T' + b.time : span(a.date, a.time, plusMinutes(a.time, 60)).end;
+        if (end <= start) end = addDays(a.date, 1) + 'T' + (b && b.time ? b.time : a.time);
+      }
+      out.push({ title: val('SUMMARY') || '', start, end, allDay, loc: val('LOCATION') });
+    });
+    return out;
+  }
+  /* 'update' and 'same' follow the device. 'keep' and 'none' leave the saved zone. */
+  function nextHomeZone(current, device, action) {
+    const dev = validZone(device) ? device : (validZone(current) ? current : 'UTC');
+    if (action === 'update' || action === 'same') return dev;
+    return validZone(current) ? current : dev;
+  }
+
+  return {
+    deviceZone, validZone, parts, dayISO, addDays, wallToUtc, reminderUtc, span, makeTimed,
+    calendarDate, readIcsStamp, parseIcsEvents, nextHomeZone
+  };
+});
