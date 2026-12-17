@@ -213,6 +213,55 @@
     const d = date instanceof Date ? date : new Date(date);
     return { time: formatTime(d, z, o.hour, o.locale), day: formatDate(d, z, o.date, o.locale), zone: z };
   }
+  /* LifeHub emergency regions that follow a device zone. Empty means no region switch. */
+  function regionForZone(z) {
+    if (typeof z !== 'string' || !z) return '';
+    if (/^Australia\//.test(z)) return 'AU';
+    if (z === 'Pacific/Auckland' || z === 'Pacific/Chatham') return 'NZ';
+    if (z === 'Europe/London' || z === 'Europe/Belfast') return 'UK';
+    if (z === 'Pacific/Honolulu' || /^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota|Adak|Nome|Sitka|Juneau|Yakutat|Metlakatla)/.test(z)) return 'US';
+    if (/^Europe\/(Paris|Berlin|Rome|Madrid|Amsterdam|Brussels|Vienna|Dublin|Lisbon|Helsinki|Stockholm|Copenhagen|Warsaw|Prague|Athens|Budapest|Bucharest|Sofia|Zagreb|Ljubljana|Bratislava|Vilnius|Riga|Tallinn|Luxembourg)$/.test(z)) return 'EU';
+    return '';
+  }
+  /* A Settings or Emergency pick follows the device only when it matches that zone's region. */
+  function regionFollowsDevice(device, chosen) {
+    const mapped = regionForZone(device);
+    if (!mapped || !chosen) return true;
+    return chosen === mapped;
+  }
+  /* Apply a device-zone change the way Update used to, with no prompt.
+     Keep (keptZones) leaves the saved zone and region alone.
+     regionFollow === false keeps an explicit region and still moves the home zone.
+     Currency and locale are not part of this result. */
+  function applyDeviceZone(state, device) {
+    const src = state || {};
+    const kept = Array.isArray(src.keptZones) ? src.keptZones.filter(validZone) : [];
+    const home = validZone(src.homeZone) ? src.homeZone : '';
+    const region = typeof src.region === 'string' ? src.region : '';
+    const follow = src.regionFollow !== false;
+    const seen = typeof src.seenZone === 'string' ? src.seenZone : '';
+    const decision = zoneChange(home, device, kept);
+    if (!decision.prompt) {
+      return {
+        homeZone: home, region, seenZone: seen, keptZones: kept, regionFollow: follow,
+        changed: false, regionChanged: false, prompt: false
+      };
+    }
+    const nextHome = nextHomeZone(home, device, 'update');
+    const mapped = regionForZone(device);
+    const nextRegion = (follow && mapped && mapped !== region) ? mapped : region;
+    const regionChanged = nextRegion !== region;
+    return {
+      homeZone: nextHome,
+      region: nextRegion,
+      seenZone: validZone(device) ? device : seen,
+      keptZones: kept.filter(x => x !== device),
+      regionFollow: regionChanged ? true : follow,
+      changed: true,
+      regionChanged,
+      prompt: false
+    };
+  }
   /* Ask only when the device zone differs from the saved home zone and Keep was not chosen for it. */
   function zoneChange(saved, device, kept) {
     const dev = validZone(device) ? device : '';
@@ -230,6 +279,6 @@
   return {
     deviceZone, validZone, parts, dayISO, addDays, wallToUtc, reminderUtc, span, makeTimed,
     calendarDate, readIcsStamp, parseIcsEvents, nextHomeZone, formatDate, formatTime, clockText,
-    zoneChange, rememberKeep
+    zoneChange, rememberKeep, regionForZone, regionFollowsDevice, applyDeviceZone
   };
 });

@@ -1,4 +1,5 @@
 import assert from 'assert';
+import fs from 'fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -139,6 +140,116 @@ assert.deepEqual(Time.rememberKeep([], 'Europe/London'), ['Europe/London']);
 assert.deepEqual(Time.rememberKeep(['Europe/London'], 'Europe/London'), ['Europe/London']);
 assert.deepEqual(Time.rememberKeep(['Europe/Paris'], 'Europe/London'), ['Europe/Paris', 'Europe/London']);
 assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'keep'), 'Australia/Hobart');
+
+assert.equal(Time.regionForZone('Australia/Sydney'), 'AU');
+assert.equal(Time.regionForZone('Australia/Perth'), 'AU');
+assert.equal(Time.regionForZone('Pacific/Auckland'), 'NZ');
+assert.equal(Time.regionForZone('Pacific/Chatham'), 'NZ');
+assert.equal(Time.regionForZone('Europe/London'), 'UK');
+assert.equal(Time.regionForZone('Europe/Belfast'), 'UK');
+assert.equal(Time.regionForZone('America/New_York'), 'US');
+assert.equal(Time.regionForZone('America/Chicago'), 'US');
+assert.equal(Time.regionForZone('America/Los_Angeles'), 'US');
+assert.equal(Time.regionForZone('Pacific/Honolulu'), 'US');
+assert.equal(Time.regionForZone('Europe/Paris'), 'EU');
+assert.equal(Time.regionForZone('Europe/Dublin'), 'EU');
+assert.equal(Time.regionForZone('Asia/Tokyo'), '');
+assert.equal(Time.regionForZone('America/Toronto'), '');
+
+assert.equal(Time.regionFollowsDevice('Europe/London', 'UK'), true);
+assert.equal(Time.regionFollowsDevice('Australia/Hobart', 'AU'), true);
+assert.equal(Time.regionFollowsDevice('Australia/Hobart', 'UK'), false);
+assert.equal(Time.regionFollowsDevice('Asia/Tokyo', 'AU'), true);
+
+const switched = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: [], seenZone: 'Australia/Hobart' }, 'Europe/London');
+assert.equal(switched.prompt, false);
+assert.equal(switched.changed, true);
+assert.equal(switched.regionChanged, true);
+assert.equal(switched.homeZone, 'Europe/London');
+assert.equal(switched.region, 'UK');
+assert.equal(switched.seenZone, 'Europe/London');
+assert.equal(switched.regionFollow, true);
+assert.deepEqual(switched.keptZones, []);
+assert.equal(switched.currency, undefined);
+assert.equal(switched.locale, undefined);
+
+const kept = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: ['Europe/London'], seenZone: 'Europe/London' }, 'Europe/London');
+assert.equal(kept.prompt, false);
+assert.equal(kept.changed, false);
+assert.equal(kept.regionChanged, false);
+assert.equal(kept.homeZone, 'Australia/Hobart');
+assert.equal(kept.region, 'AU');
+assert.deepEqual(kept.keptZones, ['Europe/London']);
+
+const sameRegion = Time.applyDeviceZone({ homeZone: 'America/New_York', region: 'US', keptZones: [] }, 'America/Chicago');
+assert.equal(sameRegion.prompt, false);
+assert.equal(sameRegion.changed, true);
+assert.equal(sameRegion.regionChanged, false);
+assert.equal(sameRegion.homeZone, 'America/Chicago');
+assert.equal(sameRegion.region, 'US');
+
+const unmapped = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: [] }, 'Asia/Tokyo');
+assert.equal(unmapped.prompt, false);
+assert.equal(unmapped.changed, true);
+assert.equal(unmapped.regionChanged, false);
+assert.equal(unmapped.homeZone, 'Asia/Tokyo');
+assert.equal(unmapped.region, 'AU');
+
+const still = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: [] }, 'Australia/Hobart');
+assert.equal(still.prompt, false);
+assert.equal(still.changed, false);
+assert.equal(still.region, 'AU');
+
+const manual = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'UK', regionFollow: false, keptZones: [] }, 'Europe/London');
+assert.equal(manual.prompt, false);
+assert.equal(manual.changed, true);
+assert.equal(manual.regionChanged, false);
+assert.equal(manual.homeZone, 'Europe/London');
+assert.equal(manual.region, 'UK');
+assert.equal(manual.regionFollow, false);
+
+const manualStays = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'UK', regionFollow: false, keptZones: [] }, 'America/New_York');
+assert.equal(manualStays.prompt, false);
+assert.equal(manualStays.regionChanged, false);
+assert.equal(manualStays.homeZone, 'America/New_York');
+assert.equal(manualStays.region, 'UK');
+
+const followsByDefault = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'UK', keptZones: [] }, 'America/New_York');
+assert.equal(followsByDefault.region, 'US');
+assert.equal(followsByDefault.regionChanged, true);
+assert.equal(followsByDefault.prompt, false);
+
+const badZone = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: [] }, 'Not/AZone');
+assert.equal(badZone.prompt, false);
+assert.equal(badZone.changed, false);
+assert.equal(badZone.homeZone, 'Australia/Hobart');
+assert.equal(badZone.region, 'AU');
+
+const toNz = Time.applyDeviceZone({ homeZone: 'Australia/Hobart', region: 'AU', keptZones: ['Europe/Paris'] }, 'Pacific/Auckland');
+assert.equal(toNz.region, 'NZ');
+assert.equal(toNz.homeZone, 'Pacific/Auckland');
+assert.deepEqual(toNz.keptZones, ['Europe/Paris']);
+assert.equal(toNz.prompt, false);
+
+const toEu = Time.applyDeviceZone({ homeZone: 'Europe/London', region: 'UK', keptZones: [] }, 'Europe/Paris');
+assert.equal(toEu.region, 'EU');
+assert.equal(toEu.prompt, false);
+
+const appSrc = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const travelStart = appSrc.indexOf('function watchTravel()');
+const travelEnd = appSrc.indexOf('function watchBattery()', travelStart);
+const travelFn = appSrc.slice(travelStart, travelEnd);
+assert.ok(travelStart > 0 && travelEnd > travelStart, 'watchTravel missing');
+assert.equal(travelFn.includes('openSheet'), false);
+assert.equal(travelFn.includes('clock.travelTitle'), false);
+assert.equal(travelFn.includes('clock.zoneAsk'), false);
+assert.equal(travelFn.includes('clock.travelBody'), false);
+assert.equal(travelFn.includes('yesR'), false);
+assert.equal(travelFn.includes('noR'), false);
+assert.equal(travelFn.includes('applyDeviceZone'), true);
+assert.match(appSrc, /const APP_VERSION = '1\.8\.1'/);
+assert.equal(JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version, '1.8.1');
+assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /const CACHE = 'lifehub-v31'/);
 
 if (process.env.LH_TZ_CHILD) {
   const want = {

@@ -1875,7 +1875,7 @@ function editLang() {
   });
 }
 function editProfile() {
-  formSheet({ title: 'Profile', fields: [{ k: 'name', label: 'Name', req: true }, { k: 'region', label: t("Emergency region"), type: 'select', options: Object.entries(REGIONS).map(([k, r]) => [k, `${r.flag} ${r.name}`]) }], values: S.profile, onSave: v => { Object.assign(S.profile, v); } });
+  formSheet({ title: 'Profile', fields: [{ k: 'name', label: 'Name', req: true }, { k: 'region', label: t("Emergency region"), type: 'select', options: Object.entries(REGIONS).map(([k, r]) => [k, `${r.flag} ${r.name}`]) }], values: S.profile, onSave: v => { const prev = S.profile.region; Object.assign(S.profile, v); if (S.profile.region !== prev) noteRegionChoice(S.profile.region); } });
 }
 function editMoney() {
   const locales = [...LOCALE_CHOICES];
@@ -3793,7 +3793,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -3968,41 +3968,33 @@ function addClock() {
     el.querySelectorAll('[data-z]').forEach(btn => { btn.onclick = () => { ensureExtras(); if (!S.clocks.includes(btn.dataset.z)) S.clocks.push(btn.dataset.z); closeSheet(true); save(); render(); }; });
   });
 }
-function regionForZone(z) {
-  if (/^Australia\//.test(z)) return 'AU';
-  if (z === 'Pacific/Auckland' || z === 'Pacific/Chatham') return 'NZ';
-  if (z === 'Europe/London' || z === 'Europe/Belfast') return 'UK';
-  if (z === 'Pacific/Honolulu' || /^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota|Adak|Nome|Sitka|Juneau|Yakutat|Metlakatla)/.test(z)) return 'US';
-  if (/^Europe\/(Paris|Berlin|Rome|Madrid|Amsterdam|Brussels|Vienna|Dublin|Lisbon|Helsinki|Stockholm|Copenhagen|Warsaw|Prague|Athens|Budapest|Bucharest|Sofia|Zagreb|Ljubljana|Bratislava|Vilnius|Riga|Tallinn|Luxembourg)$/.test(z)) return 'EU';
-  return '';
+function noteRegionChoice(code) {
+  if (!S || !S.profile) return;
+  S.profile.regionFollow = Time.regionFollowsDevice(deviceZone(), code);
 }
 function watchTravel() {
   if (!unlocked || !S || !S.profile || document.querySelector('.sheet-wrap')) return;
   ensureExtras();
-  const z = deviceZone();
-  const decision = Time.zoneChange(homeZone(), z, S.profile.keptZones);
-  if (!decision.prompt) return;
-  if (sessionStorage.getItem('lh.travel') === z) return;
-  sessionStorage.setItem('lh.travel', z);
-  const next = regionForZone(z);
-  openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.zoneAsk', { zone: z }))}</p><button type="button" class="btn primary full" id="yesR">${esc(t('clock.update'))}</button><button type="button" class="btn full" id="noR" style="margin-top:8px">${esc(t('clock.keepChoice'))}</button>`, el => {
-    $('#yesR', el).onclick = () => {
-      S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'update');
-      S.profile.seenZone = z;
-      S.profile.keptZones = (S.profile.keptZones || []).filter(x => x !== z);
-      if (next && next !== S.profile.region) {
-        S.profile.region = next;
-        const meta = metaOf(activeId); if (meta) { meta.region = next; writeMeta(meta); }
-      }
-      closeSheet(true); save(); render();
-    };
-    $('#noR', el).onclick = () => {
-      S.profile.keptZones = Time.rememberKeep(S.profile.keptZones, z);
-      S.profile.seenZone = z;
-      S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'keep');
-      closeSheet(true); save();
-    };
-  });
+  const applied = Time.applyDeviceZone({
+    homeZone: homeZone(),
+    region: S.profile.region,
+    keptZones: S.profile.keptZones,
+    seenZone: S.profile.seenZone,
+    regionFollow: S.profile.regionFollow
+  }, deviceZone());
+  if (!applied.changed) return;
+  S.profile.homeZone = applied.homeZone;
+  S.profile.seenZone = applied.seenZone;
+  S.profile.keptZones = applied.keptZones;
+  S.profile.regionFollow = applied.regionFollow;
+  if (applied.regionChanged) {
+    S.profile.region = applied.region;
+    const meta = metaOf(activeId);
+    if (meta) { meta.region = applied.region; writeMeta(meta); }
+  }
+  save();
+  render();
+  if (applied.regionChanged) toast(t('emerg.regionToast', { name: regionLabel(applied.region) }));
 }
 let batteryLow = false;
 function watchBattery() {
@@ -5021,7 +5013,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]'); if (!el) return;
   invalidateCache();
   if (el.dataset.change === 'glass') { if (!isPremium()) { el.checked = false; location.hash = '#/plan'; toast(t("That's a Premium perk")); return; } S.settings.iconStyle = el.checked ? 'glass' : 'standard'; save(); render(); return; }
-  if (el.dataset.change === 'setRegion') { S.profile.region = el.value; save(); render(); toast(t('emerg.regionToast', { name: regionLabel(el.value) })); }
+  if (el.dataset.change === 'setRegion') { S.profile.region = el.value; noteRegionChoice(el.value); save(); render(); toast(t('emerg.regionToast', { name: regionLabel(el.value) })); }
   if (el.dataset.change === 'preferWifi') { S.settings.preferWifi = el.checked; save(); render(); toast(el.checked ? t("Wi‑Fi preferred, mobile data as backup") : t("Using any available network")); }
   if (el.dataset.change === 'notifyMessages') { setNotify('messages', el.checked); return; }
   if (el.dataset.change === 'notifyEmergency') { setNotify('emergency', el.checked); return; }
@@ -5053,7 +5045,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyPre
 setInterval(() => {
   if (unlocked && S && S.settings.lockMinutes > 0 && Date.now() - lastAct > S.settings.lockMinutes * 60000 && !/^#\/call/.test(location.hash)) lock();
   if (unlocked && S && S.loc && S.loc.on && S.loc.mode === '1h' && S.loc.until && Date.now() > S.loc.until) { S.loc.on = false; save(); toast(t("Location sharing has ended")); if ((location.hash || '') === '#/location') render(); }
-  if (unlocked && S) checkEventReminders();
+  if (unlocked && S) { checkEventReminders(); watchTravel(); }
 }, 10000);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
