@@ -113,6 +113,33 @@ assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'update'), '
 assert.equal(Time.nextHomeZone('America/New_York', 'America/Chicago', 'same'), 'America/Chicago');
 assert.deepEqual(stored.map(e => e.start), ['2026-12-16T09:00']);
 
+assert.equal(Time.formatDate(EVENING, 'Australia/Hobart', 'dmon', 'en'), '17 Dec 2026');
+assert.equal(Time.formatDate(EVENING, 'Australia/Hobart', 'dmy', 'en'), '17/12/2026');
+assert.equal(Time.formatDate(EVENING, 'Australia/Hobart', 'mdy', 'en'), '12/17/2026');
+assert.equal(Time.formatDate(EVENING, 'Australia/Hobart', 'iso', 'en'), '2026-12-17');
+assert.equal(Time.formatDate(EVENING, 'America/New_York', 'dmon', 'en'), '16 Dec 2026');
+assert.equal(Time.formatDate(EVENING, 'America/New_York', 'dmy', 'en'), '16/12/2026');
+assert.equal(Time.formatDate(EVENING, 'America/New_York', 'mdy', 'en'), '12/16/2026');
+assert.equal(Time.formatDate(EVENING, 'America/New_York', 'iso', 'en'), '2026-12-16');
+const autoDay = Time.formatDate(EVENING, 'Australia/Hobart', 'auto', 'en-AU');
+assert.ok(autoDay.includes('17') && autoDay.includes('2026'), autoDay);
+assert.match(Time.formatTime(new Date('2026-12-17T15:05:00Z'), 'UTC', 'h12', 'en-US'), /3:05\s*PM/);
+assert.match(Time.formatTime(new Date('2026-12-17T15:05:00Z'), 'UTC', 'h23', 'en-GB'), /^15:05/);
+assert.match(Time.formatTime(new Date('2026-12-17T15:05:00Z'), 'UTC', 'h24', 'en-GB'), /^15:05/);
+const shown = Time.clockText(EVENING, 'Europe/London', { hour: 'h23', date: 'iso', locale: 'en-GB' });
+assert.equal(shown.day, '2026-12-17');
+assert.equal(shown.zone, 'Europe/London');
+assert.match(shown.time, /^0?1:30/);
+
+assert.deepEqual(Time.zoneChange('Australia/Hobart', 'Australia/Hobart', []), { prompt: false, zone: 'Australia/Hobart', saved: 'Australia/Hobart' });
+assert.deepEqual(Time.zoneChange('Australia/Hobart', 'Europe/London', []), { prompt: true, zone: 'Europe/London', saved: 'Australia/Hobart' });
+assert.deepEqual(Time.zoneChange('Australia/Hobart', 'Europe/London', ['Europe/London']), { prompt: false, zone: 'Europe/London', saved: 'Australia/Hobart' });
+assert.equal(Time.zoneChange('Australia/Hobart', 'Not/AZone', []).prompt, false);
+assert.deepEqual(Time.rememberKeep([], 'Europe/London'), ['Europe/London']);
+assert.deepEqual(Time.rememberKeep(['Europe/London'], 'Europe/London'), ['Europe/London']);
+assert.deepEqual(Time.rememberKeep(['Europe/Paris'], 'Europe/London'), ['Europe/Paris', 'Europe/London']);
+assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'keep'), 'Australia/Hobart');
+
 if (process.env.LH_TZ_CHILD) {
   const want = {
     'Australia/Hobart': { morning: '2026-12-16', utcMorning: '2026-12-15' },

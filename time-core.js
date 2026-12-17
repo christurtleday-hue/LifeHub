@@ -172,9 +172,64 @@
     if (action === 'update' || action === 'same') return dev;
     return validZone(current) ? current : dev;
   }
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function shortMonth(p, locale) {
+    try {
+      const bits = new Intl.DateTimeFormat(locale || 'en', { month: 'short', timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(p.year, p.month - 1, p.day)));
+      const hit = bits.find(x => x.type === 'month');
+      if (hit && hit.value) return hit.value.replace(/\.$/, '');
+    } catch (e) {}
+    return MONTHS[p.month - 1];
+  }
+  /* date style: auto (locale order), dmon (17 Dec 2026), dmy, mdy, iso. */
+  function formatDate(date, zone, style, locale) {
+    const d = date instanceof Date ? date : new Date(date);
+    const z = validZone(zone) ? zone : 'UTC';
+    const p = parts(d, z);
+    const st = style || 'auto';
+    if (st === 'dmy') return p.day + '/' + p.month + '/' + p.year;
+    if (st === 'mdy') return p.month + '/' + p.day + '/' + p.year;
+    if (st === 'iso') return p.iso;
+    if (st === 'dmon') return p.day + ' ' + shortMonth(p, locale) + ' ' + p.year;
+    try {
+      return new Intl.DateTimeFormat(locale || undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: z }).format(d);
+    } catch (e) {
+      return p.day + ' ' + MONTHS[p.month - 1] + ' ' + p.year;
+    }
+  }
+  /* hour: '' follows the locale. 'h12' and 'h23' (or 'h24') are explicit. */
+  function formatTime(date, zone, hourCycle, locale) {
+    const d = date instanceof Date ? date : new Date(date);
+    const z = validZone(zone) ? zone : 'UTC';
+    const opt = { hour: 'numeric', minute: '2-digit', timeZone: z };
+    if (hourCycle === 'h12' || hourCycle === 'h23') opt.hourCycle = hourCycle;
+    else if (hourCycle === 'h24') opt.hourCycle = 'h23';
+    try { return new Intl.DateTimeFormat(locale || undefined, opt).format(d); }
+    catch (e) { const p = parts(d, z); return p.hh + ':' + p.mm; }
+  }
+  function clockText(date, zone, opts) {
+    const o = opts || {};
+    const z = validZone(zone) ? zone : 'UTC';
+    const d = date instanceof Date ? date : new Date(date);
+    return { time: formatTime(d, z, o.hour, o.locale), day: formatDate(d, z, o.date, o.locale), zone: z };
+  }
+  /* Ask only when the device zone differs from the saved home zone and Keep was not chosen for it. */
+  function zoneChange(saved, device, kept) {
+    const dev = validZone(device) ? device : '';
+    const home = validZone(saved) ? saved : '';
+    const list = Array.isArray(kept) ? kept.filter(validZone) : [];
+    if (!dev || !home || dev === home || list.indexOf(dev) !== -1) return { prompt: false, zone: dev, saved: home };
+    return { prompt: true, zone: dev, saved: home };
+  }
+  function rememberKeep(kept, zone) {
+    const list = Array.isArray(kept) ? kept.filter(validZone) : [];
+    if (validZone(zone) && list.indexOf(zone) < 0) list.push(zone);
+    return list;
+  }
 
   return {
     deviceZone, validZone, parts, dayISO, addDays, wallToUtc, reminderUtc, span, makeTimed,
-    calendarDate, readIcsStamp, parseIcsEvents, nextHomeZone
+    calendarDate, readIcsStamp, parseIcsEvents, nextHomeZone, formatDate, formatTime, clockText,
+    zoneChange, rememberKeep
   };
 });

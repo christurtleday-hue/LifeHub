@@ -42,6 +42,9 @@ function weekdayName(jsDay, style) {
   catch (e) { return iso; }
 }
 function usesHour12() {
+  const hour = S && S.settings && S.settings.clockHour;
+  if (hour === 'h12') return true;
+  if (hour === 'h23') return false;
   try {
     const c = new Intl.DateTimeFormat(homeLocale(), { hour: 'numeric' }).resolvedOptions().hourCycle;
     return c === 'h11' || c === 'h12';
@@ -1034,9 +1037,11 @@ function renderHome() {
     return `<a class="banner ${b.id === 'emergency' ? 'emergency' : ''}" href="${B.href}"><span class="chip" style="${b.id === 'emergency' ? '' : `background:${B.color}`}">${ic(B.icon, b.id === 'emergency' ? 30 : 26, 2.2)}</span><span class="txt"><b>${esc(bannerTitle(b.id))}</b><span>${i.raw ? i.sub : esc(i.sub)}</span></span>${i.badge ? `<span class="badge">${i.badge}</span>` : ''}<span class="chev">${ic('chev')}</span></a>`; }).join('');
   const groups = S.groups.filter(g => g.onHome).map(g => { const n = S.apps.filter(a => a.groupId === g.id).length; return `<a class="banner" href="#/group/${g.id}"><span class="chip" style="background:var(--card2);border:1px solid var(--line)">${esc(g.emoji || '📁')}</span><span class="txt"><b>${esc(g.name)}</b><span>${esc(t('home.groupApps', { n }))}</span></span><span class="chev">${ic('chev')}</span></a>`; }).join('');
   const who = S.profile.name || '';
+  const mine = clockNow();
   return `<header class="home-head"><button class="who" data-act="profiles" aria-label="${esc(t('prof.who'))}">${pav(who, S.profile.color, 40)}<span class="hello"><small>${esc(greet)}</small><b>${esc(who.split(' ')[0])}</b>${isPremium() ? ' ' + premBadge() : ''}</span></button><a class="iconbtn" href="#/search" aria-label="${esc(t('common.search'))}">${ic('search')}</a><a class="iconbtn" href="#/settings" aria-label="${esc(t('common.settings'))}">${ic('settings')}</a></header>
   ${demoBar()}
-  <button class="clockline" data-act="openClocks" id="homeClockBtn"><b id="homeClock">${esc(clockNow().time)}</b><span>${esc(clockNow().day)} · ${esc(deviceZone())}</span></button>
+  <button type="button" class="clockline" data-act="toggleClocks" id="homeClockBtn" aria-expanded="${clocksOpen ? 'true' : 'false'}"><b id="homeClock">${esc(mine.time)}</b><span class="clockmeta"><span id="homeClockDay">${esc(homeClockLabel(mine))}</span>${ic(clocksOpen ? 'up' : 'down', 16)}</span></button>
+  ${homeClockPanel()}
   <nav class="banners" data-screen="home" aria-label="${esc(t('Main sections'))}">${html}${groups}</nav>
   <div class="dropzone home-drop" data-drop="home"><b>${esc(t('home.dropTitle'))}</b><span>${esc(t('home.dropBody'))}</span></div>
   ${AdSlot('home-bottom')}`;
@@ -1806,7 +1811,8 @@ function renderSettings() {
   <div class="sec-h"><h2>${esc(t('set.display'))}</h2></div>
   <div class="list"><div class="li" style="display:block">${ic('type')} <b>${esc(t('set.text'))}</b><div style="margin-top:8px">${seg('textSize', [['normal', t('set.textStd')], ['large', t('set.textLg')], ['xl', t('set.textXl')]])}</div></div>
   <div class="li" style="display:block">${ic('sun')} <b>${esc(t('set.theme'))}</b><div style="margin-top:8px">${seg('theme', [['system', t('set.themeAuto')], ['light', t('set.themeLight')], ['dark', t('set.themeDark')]])}</div></div>
-  <div class="li" style="display:block">${ic('clock')} <b>${esc(t('clock.format'))}</b><p class="small muted">${esc(t('clock.auto'))}</p><div style="margin-top:8px">${seg('clockHour', [['auto', t('clock.auto')], ['h12', t('clock.h12')], ['h23', t('clock.h24')]])}</div><div style="margin-top:8px">${seg('clockDate', [['short', t('clock.short')], ['long', t('clock.long')]])}</div></div>
+  <div class="li" style="display:block">${ic('clock')} <b>${esc(t('clock.format'))}</b><div style="margin-top:8px">${seg('clockHour', [['auto', t('clock.auto')], ['h12', t('clock.h12')], ['h23', t('clock.h24')]])}</div><div style="margin-top:8px">${dateFormatSeg()}</div></div>
+  ${clockCitySettings()}
   <div class="li" style="display:block"><b>${esc(t('set.looks'))}</b> ${isPremium() ? premBadge() : '<span class="tag">' + esc(t('common.premium')) + '</span>'}
    <div class="swatches">${Object.entries(SKINS).map(([k, l]) => `<button class="skin skin-${k} ${s.skin === k && isPremium() ? 'on' : ''}" data-act="prem" data-k="skin" data-v="${k}">${isPremium() ? '' : ic('lock', 14) + ' '}${l}</button>`).join('')}${isPremium() && s.skin ? "<button class=\"skin\" data-act=\"prem\" data-k=\"skin\" data-v=\"\">" + esc(t("Off")) + "</button>" : ''}</div>
    <div class="swatches">${Object.entries(ACCENTS).map(([k, [l, c, pr]]) => `<button class="sw ${(s.accent || 'blue') === k ? 'on' : ''}" style="background:${c}" data-act="prem" data-k="accent" data-v="${k}" aria-label="${l} accent${pr && !isPremium() ? ' (Premium)' : ''}">${pr && !isPremium() ? ic('lock', 14) : (s.accent || 'blue') === k ? ic('check', 16, 3) : ''}</button>`).join('')}</div>
@@ -3787,7 +3793,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.7.9';
+const APP_VERSION = '1.8.0';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -3873,27 +3879,65 @@ function setupUpdates() {
 
 /* ---------- clock, travel, money graph, import, level up ---------- */
 const WORLD_ZONES = [['Pacific/Honolulu', 'Honolulu'], ['America/Los_Angeles', ['Los', 'Angeles'].join(' ')], ['America/Denver', 'Denver'], ['America/Chicago', 'Chicago'], ['America/New_York', ['New', 'York'].join(' ')], ['America/Sao_Paulo', ['Sao', 'Paulo'].join(' ')], ['Europe/London', 'London'], ['Europe/Paris', 'Paris'], ['Europe/Athens', 'Athens'], ['Africa/Johannesburg', 'Johannesburg'], ['Asia/Dubai', 'Dubai'], ['Asia/Kolkata', 'Kolkata'], ['Asia/Bangkok', 'Bangkok'], ['Asia/Singapore', 'Singapore'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Perth', 'Perth'], ['Australia/Adelaide', 'Adelaide'], ['Australia/Sydney', 'Sydney'], ['Pacific/Auckland', 'Auckland']];
+const CLOCK_CAP = 4;
+const DATE_STYLES = ['auto', 'dmon', 'dmy', 'mdy', 'iso'];
+let clocksOpen = false;
 function deviceZone() { return Time.deviceZone(); }
+function clockStyle() {
+  const date = S && S.settings && S.settings.clockDate;
+  return DATE_STYLES.includes(date) ? date : 'auto';
+}
+function clockHourCycle() {
+  const hour = S && S.settings && S.settings.clockHour;
+  return hour === 'h12' || hour === 'h23' ? hour : '';
+}
 function clockNow(zone) {
   const z = zone || deviceZone();
-  const hour = S && S.settings && S.settings.clockHour;
-  const dateStyle = S && S.settings && S.settings.clockDate === 'long' ? 'full' : 'medium';
-  const timeOpt = { hour: 'numeric', minute: '2-digit', timeZone: z };
-  if (hour === 'h12') timeOpt.hourCycle = 'h12';
-  if (hour === 'h23') timeOpt.hourCycle = 'h23';
-  try {
-    return { time: new Intl.DateTimeFormat(homeLocale(), timeOpt).format(new Date()), day: new Intl.DateTimeFormat(homeLocale(), { dateStyle, timeZone: z }).format(new Date()), zone: z };
-  } catch (e) {
-    return { time: new Date().toLocaleTimeString(), day: new Date().toLocaleDateString(), zone: z };
-  }
+  try { return Time.clockText(new Date(), z, { hour: clockHourCycle(), date: clockStyle(), locale: homeLocale() }); }
+  catch (e) { return { time: '', day: '', zone: z }; }
+}
+function cityName(z) {
+  const hit = WORLD_ZONES.find(x => x[0] === z);
+  if (hit) return hit[1];
+  return String(z || '').split('/').pop().replace(/_/g, ' ') || z;
+}
+function homeClockLabel(bits) {
+  const dev = deviceZone();
+  if (dev && homeZone() && dev !== homeZone()) return (bits.day || '') + ' · ' + cityName(dev);
+  return bits.day || '';
+}
+function homeClockPanel() {
+  if (!clocksOpen) return '';
+  const rows = (S && S.clocks || []).slice(0, CLOCK_CAP);
+  const body = rows.length ? rows.map(z => { const bits = clockNow(z); return `<div class="wrow"><span>${esc(cityName(z))}</span><b data-zone-clock="${esc(z)}">${esc(bits.time)}</b></div>`; }).join('') : `<a class="wrow" href="#/settings">${esc(t('clock.inSettings'))}</a>`;
+  return `<div class="worldclocks" id="worldClocks">${body}</div>`;
+}
+function dateSample(style) {
+  return Time.formatDate(new Date(Date.UTC(2026, 11, 17, 12)), 'UTC', style, homeLocale());
+}
+function dateFormatSeg() {
+  const cur = clockStyle();
+  const opts = [['auto', t('clock.auto')], ['dmon', dateSample('dmon')], ['dmy', dateSample('dmy')], ['mdy', dateSample('mdy')], ['iso', dateSample('iso')]];
+  return `<div class="seg clockseg">${opts.map(([v, l]) => `<button type="button" class="${cur === v ? 'on' : ''}" data-act="setPref" data-k="clockDate" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+}
+function clockCitySettings() {
+  ensureExtras();
+  const rows = (S.clocks || []).map(z => `<div class="li"><span class="grow"><b>${esc(cityName(z))}</b><span>${esc(z)}</span></span><button type="button" class="iconbtn" data-act="removeClock" data-z="${esc(z)}" aria-label="${esc(t('clock.remove'))}">${ic('x', 16)}</button></div>`).join('');
+  const add = (S.clocks || []).length >= CLOCK_CAP ? `<p class="small muted">${esc(t('clock.max'))}</p>` : `<button type="button" class="btn full" data-act="addClock" style="margin-top:8px">${esc(t('clock.addZone'))}</button>`;
+  return `<div class="li" style="display:block"><b>${esc(t('clock.world'))}</b><p class="small muted">${esc(t('clock.tapHome'))}</p>${rows ? `<div class="list" style="margin-top:8px">${rows}</div>` : ''}${add}</div>`;
 }
 function ensureExtras() {
   if (!S) return false;
   let changed = false;
   if (!S.settings) S.settings = {};
   if (!S.settings.clockHour) { S.settings.clockHour = 'auto'; changed = true; }
-  if (!S.settings.clockDate) { S.settings.clockDate = 'short'; changed = true; }
+  if (!S.settings.clockDate || S.settings.clockDate === 'short' || S.settings.clockDate === 'long') { S.settings.clockDate = 'auto'; changed = true; }
   if (!Array.isArray(S.clocks)) { S.clocks = []; changed = true; }
+  if (S.profile && !Array.isArray(S.profile.keptZones)) {
+    S.profile.keptZones = [];
+    if (S.profile.seenZone && S.profile.homeZone && S.profile.seenZone !== S.profile.homeZone && Time.validZone(S.profile.seenZone)) S.profile.keptZones.push(S.profile.seenZone);
+    changed = true;
+  }
   if (!S.level || typeof S.level !== 'object') { S.level = { xp: 0, logs: [], goals: [], done: {}, checkins: [], feedback: [], theme: 'classic' }; changed = true; }
   ['logs', 'goals', 'checkins', 'feedback'].forEach(k => { if (!Array.isArray(S.level[k])) { S.level[k] = []; changed = true; } });
   if (!S.level.done || typeof S.level.done !== 'object') { S.level.done = {}; changed = true; }
@@ -3915,6 +3959,8 @@ function renderClocks() {
   return screen({ title: t('clock.world'), back: '#/home', body });
 }
 function addClock() {
+  ensureExtras();
+  if ((S.clocks || []).length >= CLOCK_CAP) return toast(t('clock.max'));
   const have = new Set(S.clocks || []);
   const left = WORLD_ZONES.filter(z => !have.has(z[0]) && z[0] !== deviceZone());
   if (!left.length) return toast(t('clock.empty'));
@@ -3925,38 +3971,38 @@ function addClock() {
 function regionForZone(z) {
   if (/^Australia\//.test(z)) return 'AU';
   if (z === 'Pacific/Auckland' || z === 'Pacific/Chatham') return 'NZ';
-  if (/^America\//.test(z)) return 'US';
-  if (z === 'Europe/London') return 'UK';
-  if (/^Europe\//.test(z)) return 'EU';
+  if (z === 'Europe/London' || z === 'Europe/Belfast') return 'UK';
+  if (z === 'Pacific/Honolulu' || /^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota|Adak|Nome|Sitka|Juneau|Yakutat|Metlakatla)/.test(z)) return 'US';
+  if (/^Europe\/(Paris|Berlin|Rome|Madrid|Amsterdam|Brussels|Vienna|Dublin|Lisbon|Helsinki|Stockholm|Copenhagen|Warsaw|Prague|Athens|Budapest|Bucharest|Sofia|Zagreb|Ljubljana|Bratislava|Vilnius|Riga|Tallinn|Luxembourg)$/.test(z)) return 'EU';
   return '';
 }
 function watchTravel() {
   if (!unlocked || !S || !S.profile || document.querySelector('.sheet-wrap')) return;
+  ensureExtras();
   const z = deviceZone();
-  if (!S.profile.seenZone) { S.profile.seenZone = z; save(); return; }
-  if (S.profile.seenZone === z) return;
+  const decision = Time.zoneChange(homeZone(), z, S.profile.keptZones);
+  if (!decision.prompt) return;
   if (sessionStorage.getItem('lh.travel') === z) return;
   sessionStorage.setItem('lh.travel', z);
   const next = regionForZone(z);
-  const remember = () => { if (S && S.profile && S.profile.seenZone !== z) { S.profile.seenZone = z; save(); } };
-  if (!next || next === S.profile.region) {
-    if (next && next === S.profile.region) S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'same');
-    remember();
-    if (!next) openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.noRegion', { zone: z }))}</p><button class="btn primary full" data-close>${esc(t('clock.keep'))}</button>`);
-    return;
-  }
-  const nextCur = (REGIONS[next] || {}).currency || '';
-  openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.travelBody', { zone: z, region: regionLabel(next) }))}</p><label class="fld chk"><input id="swCur" type="checkbox" checked><span>${esc(t('clock.switchCur', { code: nextCur }))}</span></label><button class="btn primary full" id="yesR">${esc(t('clock.updateRegion'))}</button><button class="btn full" id="noR" style="margin-top:8px">${esc(t('clock.keep'))}</button>`, el => {
+  openSheet(`<h2>${esc(t('clock.travelTitle'))}</h2><p>${esc(t('clock.zoneAsk', { zone: z }))}</p><button type="button" class="btn primary full" id="yesR">${esc(t('clock.update'))}</button><button type="button" class="btn full" id="noR" style="margin-top:8px">${esc(t('clock.keepChoice'))}</button>`, el => {
     $('#yesR', el).onclick = () => {
-      S.profile.region = next; S.profile.seenZone = z;
       S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'update');
-      const meta = metaOf(activeId); if (meta) { meta.region = next; writeMeta(meta); }
-      const box = $('#swCur', el);
-      if (box && box.checked && nextCur && nextCur !== homeCurrency()) setHomeMoney(homeLocale(), nextCur);
+      S.profile.seenZone = z;
+      S.profile.keptZones = (S.profile.keptZones || []).filter(x => x !== z);
+      if (next && next !== S.profile.region) {
+        S.profile.region = next;
+        const meta = metaOf(activeId); if (meta) { meta.region = next; writeMeta(meta); }
+      }
       closeSheet(true); save(); render();
     };
-    $('#noR', el).onclick = () => { S.profile.seenZone = z; S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'keep'); closeSheet(true); save(); };
-  }, remember);
+    $('#noR', el).onclick = () => {
+      S.profile.keptZones = Time.rememberKeep(S.profile.keptZones, z);
+      S.profile.seenZone = z;
+      S.profile.homeZone = Time.nextHomeZone(S.profile.homeZone, z, 'keep');
+      closeSheet(true); save();
+    };
+  });
 }
 let batteryLow = false;
 function watchBattery() {
@@ -4657,11 +4703,17 @@ setInterval(() => {
   const b = document.getElementById('homeClock');
   if (!b || !S) return;
   const c = clockNow();
-  b.textContent = c.time;
-  const s = document.querySelector('#homeClockBtn span');
-  if (s) s.textContent = c.day + ' · ' + deviceZone();
-  document.querySelectorAll('[data-zone-clock]').forEach(el => { try { el.textContent = clockNow(el.getAttribute('data-zone-clock')).time; } catch (e) {} });
-}, 30000);
+  if (b.textContent !== c.time) b.textContent = c.time;
+  const s = document.getElementById('homeClockDay');
+  const label = homeClockLabel(c);
+  if (s && s.textContent !== label) s.textContent = label;
+  document.querySelectorAll('[data-zone-clock]').forEach(el => {
+    try {
+      const next = clockNow(el.getAttribute('data-zone-clock')).time;
+      if (el.textContent !== next) el.textContent = next;
+    } catch (e) {}
+  });
+}, 15000);
 watchBattery();
 
 /* ---------- router & prefs ---------- */
@@ -4916,7 +4968,9 @@ const A = {
   addEvent: () => editManual(null), openEvent: el => openEvent(el.dataset.id),
   calView: el => { setCalView(el.dataset.v); render(); }, calNav, calDay: el => { calCursor = el.dataset.d; render(); editManual(null, { date: el.dataset.d }); },
   calAt: el => { calCursor = el.dataset.d; editManual(null, { date: el.dataset.d, startTime: el.dataset.time, endTime: el.dataset.time ? String(Math.min(23, Number(el.dataset.time.slice(0, 2)) + 1)).padStart(2, '0') + ':00' : '' }); },
-  openClocks: () => { location.hash = '#/clocks'; }, addClock, removeClock: el => { ensureExtras(); S.clocks = S.clocks.filter(z => z !== el.dataset.z); save(); render(); },
+  toggleClocks: () => { clocksOpen = !clocksOpen; render(); },
+  openClocks: () => { clocksOpen = true; if ((location.hash || '') !== '#/home') location.hash = '#/home'; else render(); },
+  addClock, removeClock: el => { ensureExtras(); S.clocks = (S.clocks || []).filter(z => z !== el.dataset.z); save(); render(); },
   importPick: async () => { const f = await pickFile('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.rtf,text/calendar,text/vcard,text/csv'); if (f) routeImport(f); },
   importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) for (const f of files) await routeImport(f); },
   exportFeedback, checkIn: () => { if (!navigator.geolocation) { toast(t('lvl.none')); return; } navigator.geolocation.getCurrentPosition(pos => revealPlaces(pos.coords.latitude, pos.coords.longitude, 'check'), () => toast(t('lvl.none')), { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); },
