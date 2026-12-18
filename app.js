@@ -666,7 +666,7 @@ function applyKept(fresh, kept) {
 
 /* ---------- helpers: toast, sheets, files ---------- */
 let toastT;
-function toast(msg) { const el = $('#toast'); if (!el) return; el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
+function toast(msg, kind) { const el = $('#toast'); if (!el) return; el.textContent = msg; el.classList.toggle('aurora', kind === 'aurora'); el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => { el.classList.remove('show'); el.classList.remove('aurora'); }, 2600); }
 let sheetClose = null;
 function openSheet(html, onMount, onClose) {
   closeSheet(true);
@@ -3793,7 +3793,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.1';
+const APP_VERSION = '1.8.2';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4172,6 +4172,56 @@ function levelState() {
   const xp = S.level.xp || 0;
   return { xp, level: 1 + Math.floor(xp / 100), streak: saveStreak() };
 }
+function levelTheme() {
+  ensureExtras();
+  if (!S || !S.level) return 'classic';
+  if (!isPremium() && S.level.theme !== 'classic') return 'classic';
+  return S.level.theme || 'classic';
+}
+function settleBadges() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return [];
+  const out = core.sync(S.level);
+  const prev = Array.isArray(S.level.badges) ? S.level.badges : [];
+  const next = out.badges;
+  if (prev.length !== next.length || prev.some((id, i) => id !== next[i])) {
+    S.level.badges = next;
+    save();
+  }
+  return out.fresh;
+}
+function badgeCopy(id, on) {
+  let name = '', hint = '';
+  if (id === 'first') { name = t('lvl.badge.first'); hint = t('lvl.badge.firstHint'); }
+  else if (id === 'streak3') { name = t('lvl.badge.streak3'); hint = t('lvl.badge.streak3Hint'); }
+  else if (id === 'streak7') { name = t('lvl.badge.streak7'); hint = t('lvl.badge.streak7Hint'); }
+  else if (id === 'goal') { name = t('lvl.badge.goal'); hint = t('lvl.badge.goalHint'); }
+  else if (id === 'week') { name = t('lvl.badge.week'); hint = t('lvl.badge.weekHint'); }
+  else if (id === 'local') { name = t('lvl.badge.local'); hint = t('lvl.badge.localHint'); }
+  return { name: name, hint: on ? t('lvl.badge.earned') : hint };
+}
+function badgeCard() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return '';
+  const have = new Set(Array.isArray(S.level.badges) ? S.level.badges : []);
+  const items = core.BADGES.map(b => {
+    const on = have.has(b.id);
+    const copy = badgeCopy(b.id, on);
+    return `<li class="lvl-badge${on ? ' on' : ''}" data-badge="${esc(b.id)}"><i class="pip" aria-hidden="true"></i><span class="txt"><b>${esc(copy.name)}</b><span>${esc(copy.hint)}</span></span></li>`;
+  }).join('');
+  return `<div class="card"><b>${esc(t('lvl.badges'))}</b><ul class="lvl-badges">${items}</ul></div>`;
+}
+function celebrateBadges(ids) {
+  if (!ids || !ids.length) return;
+  const msg = ids.length === 1 ? t('lvl.badge.toast', { name: badgeCopy(ids[0], true).name }) : t('lvl.badge.toastMany', { n: ids.length });
+  toast(msg, levelTheme() === 'aurora' ? 'aurora' : '');
+}
+function finishLevelAction(fallback) {
+  const fresh = settleBadges();
+  if (fresh.length) celebrateBadges(fresh);
+  else if (fallback) toast(fallback);
+  render();
+}
 function weekKey() {
   const d = new Date();
   const one = new Date(d.getFullYear(), 0, 1);
@@ -4179,13 +4229,15 @@ function weekKey() {
 }
 function renderLevel() {
   ensureExtras();
+  settleBadges();
   const st = levelState();
   const into = st.xp % 100;
-  const theme = (!isPremium() && S.level.theme !== 'classic') ? 'classic' : (S.level.theme || 'classic');
+  const theme = levelTheme();
   const challenges = [{ id: 'nospend', label: t('lvl.nospend'), prem: false }, { id: 'round', label: t('lvl.round'), prem: true }, { id: 'walk', label: t('lvl.walk'), prem: true }];
   const wk = weekKey();
   const goals = S.level.goals.map(g => `<div class="li"><span class="grow"><b>${esc(g.name)}</b><span>${money(g.saved || 0)} / ${money(g.target || 0)}</span></span></div>`).join('');
   const body = `<div class="card ${theme === 'aurora' ? 'lvl-aurora' : ''}"><b>${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</b><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted">${esc(t('lvl.lead'))}</p></div>
+    ${badgeCard()}
     <form id="saveForm" class="card"><b>${esc(t('lvl.log'))}</b>
       <label class="fld"><span>${esc(t('lvl.notePh'))}</span><input name="note" placeholder="${esc(t('lvl.notePh'))}"></label>
       <label class="fld"><span>${esc(t('lvl.amount'))}</span><input name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="5"></label>
@@ -4209,7 +4261,7 @@ function renderLevel() {
     ${(S.level.feedback || []).length ? `<button class="btn full" data-act="exportFeedback" style="margin-top:8px">${esc(t('lvl.export'))}</button>` : ''}
     ${(S.level.checkins || []).length ? `<div class="sec-h"><h2>${esc(t('lvl.history'))}</h2></div><div class="list">${S.level.checkins.slice(0, 8).map(c => `<div class="li"><span class="grow"><b>${esc(c.name)}</b><span>${esc(c.at || '')}</span></span></div>`).join('')}</div>` : ''}`;
   return { html: screen({ title: t('lvl.title'), back: '#/home', body, screen: 'levelup' }), after() {
-    const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; toast(t('common.saved')); render(); };
+    const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; finishLevelAction(t('common.saved')); };
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
     cleanupFn = () => { destroyPlacesMap(); unmountFriends(); };
     mountFriendsPanel();
@@ -4618,7 +4670,7 @@ async function revealPlaces(lat, lon, mode) {
 function openPlaceSheet(list, mode, lat, lon) {
   const cards = list.length ? list.map((p, i) => `<div class="card"><b>${esc(p.name)}</b>${mode === 'test' ? `<div class="row gap" style="margin-top:8px"><button class="btn sm" data-up="1" data-i="${i}">${esc(t('lvl.up'))}</button><button class="btn sm" data-up="0" data-i="${i}">${esc(t('lvl.down'))}</button></div>` : ''}${p.website ? `<p class="small"><a href="${esc(p.website)}" target="_blank" rel="noopener">${esc(p.website)}</a></p>` : ''}${p.socials ? `<p class="small">${esc(p.socials)}</p>` : ''}${p.deal && p.deal.text ? `<div class="deal"><span class="tag">${esc(t('lvl.sponsored'))}</span><p>${esc(p.deal.text)}</p>${mode === 'check' ? `<button class="btn sm" data-use="${i}">${esc(t('lvl.used'))}</button>` : ''}</div>` : ''}</div>`).join('') : `<p class="empty">${esc(t('lvl.none'))}</p>`;
   openSheet(`<h2>${esc(t(mode === 'test' ? 'lvl.nearby' : 'lvl.near'))}</h2>${cards}`, el => {
-    el.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.use)]; if (!p) return; const saving = p.deal && Number(p.deal.saving) || 0; logSaving(p.name, saving, ''); S.level.checkins.unshift({ id: uid(), name: p.name, at: localDay(), deal: p.deal && p.deal.text || '' }); save(); closeSheet(true); toast(t('lvl.savedDeal')); render(); }; });
+    el.querySelectorAll('[data-use]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.use)]; if (!p) return; const saving = p.deal && Number(p.deal.saving) || 0; logSaving(p.name, saving, ''); S.level.checkins.unshift({ id: uid(), name: p.name, at: localDay(), deal: p.deal && p.deal.text || '' }); save(); closeSheet(true); finishLevelAction(t('lvl.savedDeal')); }; });
     el.querySelectorAll('[data-up]').forEach(btn => { btn.onclick = () => { const p = list[Number(btn.dataset.i)]; if (!p) return; ensureExtras(); S.level.feedback.push({ id: uid(), name: p.name, up: btn.dataset.up === '1', at: new Date().toISOString(), lat, lon, source: p.source || '' }); save(); toast(t('lvl.thanks')); }; });
   });
 }
@@ -4976,10 +5028,9 @@ const A = {
     logSaving(p.name, saving, '');
     S.level.checkins.unshift({ id: uid(), name: p.name, at: day, deal: (p.deal && p.deal.text) || '' });
     save();
-    toast(saving ? t('lvl.savedDeal') : t('lvl.checked'));
-    render();
+    finishLevelAction(saving ? t('lvl.savedDeal') : t('lvl.checked'));
   },
-  lvlDone: el => { if (el.dataset.locked) { location.hash = '#/plan'; return; } ensureExtras(); const wk = weekKey(); if (S.level.done[wk]) { toast(t('lvl.already')); return; } S.level.done[wk] = el.dataset.id; S.level.xp = (S.level.xp || 0) + 25; save(); toast(t('lvl.celebrated')); render(); },
+  lvlDone: el => { if (el.dataset.locked) { location.hash = '#/plan'; return; } ensureExtras(); const wk = weekKey(); if (S.level.done[wk]) { toast(t('lvl.already')); return; } S.level.done[wk] = el.dataset.id; S.level.xp = (S.level.xp || 0) + 25; save(); finishLevelAction(t('lvl.celebrated')); },
   lvlTheme: el => { const id = el.dataset.id; if (id !== 'classic' && !isPremium()) { location.hash = '#/plan'; return; } ensureExtras(); S.level.theme = id; save(); render(); },
   calType: el => { ensureHub(); const k = el.dataset.k; if (!KINDS[k]) return; S.cal.types[k] = !typeOn(k); save(); render(); },
   jumpClashes: () => { const n = document.getElementById('clashes'); if (n) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
