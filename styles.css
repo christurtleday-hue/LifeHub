@@ -427,6 +427,16 @@ html.can-drop .home-drop{display:block}
 .li .grow span.deal{overflow:visible;white-space:normal;color:var(--text)}
 .lvl-aurora{background:linear-gradient(180deg,#f4f0ff,#fff)}
 html[data-theme=dark] .lvl-aurora{background:linear-gradient(180deg,#1b1430,#141a25)}
+.lvl-badges{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lvl-badge{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--card2)}
+.lvl-badge .pip{flex:none;width:12px;height:12px;margin-top:3px;border-radius:50%;border:2px solid var(--muted)}
+.lvl-badge .txt{min-width:0}
+.lvl-badge .txt b{display:block;font-size:.88rem;font-weight:750;line-height:1.25;overflow-wrap:anywhere}
+.lvl-badge .txt span{display:block;font-size:.78rem;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
+.lvl-badge.on{background:var(--primary-soft);border-color:transparent}
+.lvl-badge.on .pip{border-color:#7c3aed;background:#7c3aed}
+html[data-theme=dark] .lvl-badge.on .pip{border-color:#c4b5fd;background:#c4b5fd}
+#toast.aurora{background:linear-gradient(180deg,#5b3a9e,#2a1848)}
 .lvl-map{position:relative;height:240px;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin:0 0 12px;background:var(--card2)}
 .lvl-map-canvas{position:absolute;inset:0}
 .lvl-recenter{position:absolute;z-index:5;top:8px;right:8px;min-height:36px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:750;font-size:.82rem;box-shadow:var(--shadow)}
