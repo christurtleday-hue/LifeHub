@@ -666,7 +666,8 @@ function applyKept(fresh, kept) {
 
 /* ---------- helpers: toast, sheets, files ---------- */
 let toastT;
-function toast(msg, kind) { const el = $('#toast'); if (!el) return; el.textContent = msg; el.classList.toggle('aurora', kind === 'aurora'); el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => { el.classList.remove('show'); el.classList.remove('aurora'); }, 2600); }
+const TOAST_KINDS = ['aurora', 'glow', 'spark', 'confetti'];
+function toast(msg, kind) { const el = $('#toast'); if (!el) return; el.textContent = msg; TOAST_KINDS.forEach(k => el.classList.toggle(k, k === kind)); el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => { el.classList.remove('show'); TOAST_KINDS.forEach(k => el.classList.remove(k)); }, 2600); }
 let sheetClose = null;
 function openSheet(html, onMount, onClose) {
   closeSheet(true);
@@ -3793,7 +3794,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -3942,6 +3943,20 @@ function ensureExtras() {
   ['logs', 'goals', 'checkins', 'feedback'].forEach(k => { if (!Array.isArray(S.level[k])) { S.level[k] = []; changed = true; } });
   if (!S.level.done || typeof S.level.done !== 'object') { S.level.done = {}; changed = true; }
   if (S.level.xp == null) { S.level.xp = 0; changed = true; }
+  if (!S.level.equip || typeof S.level.equip !== 'object' || Array.isArray(S.level.equip)) {
+    S.level.equip = { theme: 'default', font: 'default', celebration: 'default' };
+    changed = true;
+  }
+  settleBadges();
+  const core = window.LifeHubLevelCore;
+  if (core) {
+    const next = core.normalizeEquip(S.level.equip, S.level.badges);
+    const prev = S.level.equip || {};
+    if (prev.theme !== next.theme || prev.font !== next.font || prev.celebration !== next.celebration) {
+      S.level.equip = next;
+      changed = true;
+    }
+  }
   return changed;
 }
 function renderClocks() {
@@ -4190,36 +4205,92 @@ function settleBadges() {
   }
   return out.fresh;
 }
+function badgeById(id) {
+  const core = window.LifeHubLevelCore;
+  return (core && core.BADGES.find(b => b.id === id)) || null;
+}
 function badgeCopy(id, on) {
-  let name = '', hint = '';
-  if (id === 'first') { name = t('lvl.badge.first'); hint = t('lvl.badge.firstHint'); }
-  else if (id === 'streak3') { name = t('lvl.badge.streak3'); hint = t('lvl.badge.streak3Hint'); }
-  else if (id === 'streak7') { name = t('lvl.badge.streak7'); hint = t('lvl.badge.streak7Hint'); }
-  else if (id === 'goal') { name = t('lvl.badge.goal'); hint = t('lvl.badge.goalHint'); }
-  else if (id === 'week') { name = t('lvl.badge.week'); hint = t('lvl.badge.weekHint'); }
-  else if (id === 'local') { name = t('lvl.badge.local'); hint = t('lvl.badge.localHint'); }
-  return { name: name, hint: on ? t('lvl.badge.earned') : hint };
+  const b = badgeById(id);
+  if (!b) return { name: '', hint: '', rewardLine: '' };
+  const reward = b.reward ? window.LifeHubLevelCore.rewardFor(b.id) : null;
+  const rewardName = reward ? t(reward.nameKey) : '';
+  return {
+    name: t(b.nameKey),
+    hint: on ? t('lvl.badge.earned') : t(b.hintKey),
+    rewardLine: rewardName ? t(on ? 'lvl.reward.yours' : 'lvl.reward.unlocks', { reward: rewardName }) : ''
+  };
 }
 function badgeCard() {
   const core = window.LifeHubLevelCore;
   if (!core || !S || !S.level) return '';
   const have = new Set(Array.isArray(S.level.badges) ? S.level.badges : []);
-  const items = core.BADGES.map(b => {
-    const on = have.has(b.id);
-    const copy = badgeCopy(b.id, on);
-    return `<li class="lvl-badge${on ? ' on' : ''}" data-badge="${esc(b.id)}"><i class="pip" aria-hidden="true"></i><span class="txt"><b>${esc(copy.name)}</b><span>${esc(copy.hint)}</span></span></li>`;
+  const tiers = core.TIERS.map(tier => {
+    const items = core.BADGES.filter(b => b.tier === tier.id).map(b => {
+      const on = have.has(b.id);
+      const copy = badgeCopy(b.id, on);
+      const reward = copy.rewardLine ? `<span class="reward">${esc(copy.rewardLine)}</span>` : '';
+      return `<li class="lvl-badge${on ? ' on' : ''}" data-badge="${esc(b.id)}"><i class="pip" aria-hidden="true"></i><span class="txt"><b>${esc(copy.name)}</b><span>${esc(copy.hint)}</span>${reward}</span></li>`;
+    }).join('');
+    return `<p class="lvl-tier">${esc(t(tier.labelKey))}</p><ul class="lvl-badges">${items}</ul>`;
   }).join('');
-  return `<div class="card"><b>${esc(t('lvl.badges'))}</b><ul class="lvl-badges">${items}</ul></div>`;
+  return `<div class="card" id="lvlBadges"><b>${esc(t('lvl.badges'))}</b><p class="small muted">${esc(t('lvl.badgesLead'))}</p>${tiers}</div>`;
+}
+function rewardCard() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return '';
+  const have = new Set(Array.isArray(S.level.badges) ? S.level.badges : []);
+  const equip = core.normalizeEquip(S.level.equip, S.level.badges);
+  const kinds = [
+    ['theme', 'lvl.reward.kind.theme'],
+    ['font', 'lvl.reward.kind.font'],
+    ['celebration', 'lvl.reward.kind.celebration']
+  ];
+  const blocks = kinds.map(([kind, labelKey]) => {
+    const options = [{ id: 'default', nameKey: 'lvl.reward.default', badge: '' }].concat(core.REWARDS.filter(r => r.kind === kind));
+    const buttons = options.map(r => {
+      const on = equip[kind] === r.id;
+      const unlocked = r.id === 'default' || have.has(r.badge);
+      const badge = r.badge ? badgeById(r.badge) : null;
+      const sub = unlocked ? '' : t('lvl.reward.needs', { badge: badge ? t(badge.nameKey) : '' });
+      const dot = kind === 'theme' ? `<i class="dot" data-swatch="${esc(r.id)}" aria-hidden="true"></i>` : '';
+      return `<button type="button" class="btn sm lvl-pick${on ? ' on' : ''}${unlocked ? '' : ' locked'}" data-act="lvlEquip" data-kind="${esc(kind)}" data-id="${esc(r.id)}" ${unlocked ? '' : 'disabled'} aria-pressed="${on ? 'true' : 'false'}"><span class="nm">${dot}${esc(t(r.nameKey))}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</button>`;
+    }).join('');
+    return `<div class="lvl-kind"><b>${esc(t(labelKey))}</b><div class="lvl-picks">${buttons}</div></div>`;
+  }).join('');
+  return `<div class="card" id="lvlRewards"><b>${esc(t('lvl.rewards'))}</b><p class="small muted">${esc(t('lvl.rewardsLead'))}</p>${blocks}</div>`;
+}
+function equippedLook() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return { theme: 'default', font: 'default', celebration: 'default' };
+  return core.normalizeEquip(S.level.equip, S.level.badges);
+}
+function applyRewardLook() {
+  const root = document.documentElement;
+  const look = equippedLook();
+  if (look.theme === 'default') delete root.dataset.reward; else root.dataset.reward = look.theme;
+  if (look.font === 'default') delete root.dataset.font; else root.dataset.font = look.font;
+  if (look.celebration === 'default') delete root.dataset.celeb; else root.dataset.celeb = look.celebration;
+}
+function toastKind() {
+  const look = equippedLook();
+  if (look.celebration && look.celebration !== 'default') return look.celebration;
+  return levelTheme() === 'aurora' ? 'aurora' : '';
 }
 function celebrateBadges(ids) {
   if (!ids || !ids.length) return;
-  const msg = ids.length === 1 ? t('lvl.badge.toast', { name: badgeCopy(ids[0], true).name }) : t('lvl.badge.toastMany', { n: ids.length });
-  toast(msg, levelTheme() === 'aurora' ? 'aurora' : '');
+  const core = window.LifeHubLevelCore;
+  const line = id => {
+    const copy = badgeCopy(id, true);
+    const reward = core && core.rewardFor(id);
+    return reward ? t('lvl.badge.toastReward', { name: copy.name, reward: t(reward.nameKey) }) : t('lvl.badge.toast', { name: copy.name });
+  };
+  const msg = ids.length === 1 ? line(ids[0]) : ids.length <= 3 ? ids.map(line).join(' · ') : t('lvl.badge.toastMany', { n: ids.length });
+  toast(msg, toastKind());
 }
 function finishLevelAction(fallback) {
   const fresh = settleBadges();
   if (fresh.length) celebrateBadges(fresh);
-  else if (fallback) toast(fallback);
+  else if (fallback) toast(fallback, toastKind());
   render();
 }
 function weekKey() {
@@ -4238,6 +4309,7 @@ function renderLevel() {
   const goals = S.level.goals.map(g => `<div class="li"><span class="grow"><b>${esc(g.name)}</b><span>${money(g.saved || 0)} / ${money(g.target || 0)}</span></span></div>`).join('');
   const body = `<div class="card ${theme === 'aurora' ? 'lvl-aurora' : ''}"><b>${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</b><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted">${esc(t('lvl.lead'))}</p></div>
     ${badgeCard()}
+    ${rewardCard()}
     <form id="saveForm" class="card"><b>${esc(t('lvl.log'))}</b>
       <label class="fld"><span>${esc(t('lvl.notePh'))}</span><input name="note" placeholder="${esc(t('lvl.notePh'))}"></label>
       <label class="fld"><span>${esc(t('lvl.amount'))}</span><input name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="5"></label>
@@ -4772,7 +4844,8 @@ function applyPrefs() {
   const dark = s.theme === 'dark' || (s.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
   const prem = isPremium(); const skin = prem && SKINS[s.skin] ? s.skin : '';
   root.dataset.theme = dark || skin ? 'dark' : 'light'; if (skin) root.dataset.skin = skin; else delete root.dataset.skin;
-  const acc = prem && ACCENTS[s.accent] ? ACCENTS[s.accent][1] : ''; if (acc) root.style.setProperty('--primary', root.dataset.theme === 'dark' ? `color-mix(in srgb, ${acc} 65%, white)` : acc); else root.style.removeProperty('--primary');
+  applyRewardLook();
+  const acc = prem && !root.dataset.reward && ACCENTS[s.accent] ? ACCENTS[s.accent][1] : ''; if (acc) root.style.setProperty('--primary', root.dataset.theme === 'dark' ? `color-mix(in srgb, ${acc} 65%, white)` : acc); else root.style.removeProperty('--primary');
   root.classList.toggle('fast', prem); root.classList.toggle('icons-glass', prem && s.iconStyle === 'glass');
 }
 let deletePrompted = '';
@@ -4800,7 +4873,7 @@ function render() {
   const path = (location.hash || '#/home').slice(1) || '/home';
   if (profileLocked() && !(S && PUBLIC.includes(path))) { stopNearbyWatch(); app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
   if (!S) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
-  ensurePlan(); if (S && S.auth) ensureHub(); applyPrefs();
+  ensurePlan(); if (S && S.auth) ensureHub(); if (S) ensureExtras(); applyPrefs();
   maybeDelete();
   if (path !== '/banking/pay' && pay && pay.step !== 'tap') pay = null;
   for (const [re, fn] of ROUTES) { const m = path.match(re); if (m) { const out = (isPremium() && routeCache.get(path)) || fn(...m.slice(1)); if (isPremium() && PRELOAD.includes(path)) routeCache.delete(path); if (out === '') { if (path !== '/levelup') stopNearbyWatch(); return; } if (!(path === '/levelup' && S && S.settings && S.settings.testPlaces && !document.hidden)) stopNearbyWatch(); app.innerHTML = typeof out === 'string' ? out : out.html; if (out.after) out.after(); if (path !== lastPath) { window.scrollTo(0, 0); lastPath = path; } if (path === '/home') { mountAds(); preloadSections(); } if (unlocked) announceConflicts(); return; } }
@@ -5032,6 +5105,18 @@ const A = {
   },
   lvlDone: el => { if (el.dataset.locked) { location.hash = '#/plan'; return; } ensureExtras(); const wk = weekKey(); if (S.level.done[wk]) { toast(t('lvl.already')); return; } S.level.done[wk] = el.dataset.id; S.level.xp = (S.level.xp || 0) + 25; save(); finishLevelAction(t('lvl.celebrated')); },
   lvlTheme: el => { const id = el.dataset.id; if (id !== 'classic' && !isPremium()) { location.hash = '#/plan'; return; } ensureExtras(); S.level.theme = id; save(); render(); },
+  lvlEquip: el => {
+    const core = window.LifeHubLevelCore;
+    if (!core || !S || !S.level) return;
+    ensureExtras();
+    const kind = el.dataset.kind;
+    if (kind !== 'theme' && kind !== 'font' && kind !== 'celebration') return;
+    const next = core.normalizeEquip(Object.assign({}, S.level.equip, { [kind]: el.dataset.id }), S.level.badges);
+    if (next[kind] !== el.dataset.id) return;
+    S.level.equip = next;
+    save();
+    render();
+  },
   calType: el => { ensureHub(); const k = el.dataset.k; if (!KINDS[k]) return; S.cal.types[k] = !typeOn(k); save(); render(); },
   jumpClashes: () => { const n = document.getElementById('clashes'); if (n) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   setOverlap: el => { ensureHub(); S.cal.overlap = el.dataset.v; save(); render(); },
