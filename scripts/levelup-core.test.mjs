@@ -224,6 +224,7 @@ assert.equal(core.normalizeEquip({ theme: 'ember' }, ['saves50']).theme, 'ember'
 assert.equal(core.normalizeEquip({ theme: 'ember' }, ['saves10']).theme, 'default');
 
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+const version = fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
@@ -256,5 +257,195 @@ for (const id of ['harbor', 'ember', 'iris', 'dune']) {
 for (const id of ['editorial', 'rounded', 'geometric']) assert.match(css, new RegExp('data-font=' + id));
 for (const id of ['glow', 'spark', 'confetti']) assert.match(css, new RegExp('#toast\\.' + id));
 assert.equal(/fonts\.google|fonts\.gstatic|@import\s+url\(/.test(css), false);
+
+assert.deepStrictEqual(core.TIER_ICONS.map(i => i.id), ['basic', 'advanced', 'legend']);
+assert.deepStrictEqual(core.TIER_BANNERS.map(i => i.tier), ['basic', 'advanced', 'legend']);
+assert.equal(core.tierComplete(BASIC, 'basic'), true);
+assert.equal(core.tierComplete(BASIC.slice(0, 5), 'basic'), false);
+assert.equal(core.tierComplete(BASIC, 'advanced'), false);
+assert.equal(core.tierComplete(ADVANCED, 'advanced'), true);
+assert.equal(core.tierComplete(LEGEND, 'legend'), true);
+assert.deepStrictEqual(core.completedTiers([]), []);
+assert.deepStrictEqual(core.completedTiers(BASIC), ['basic']);
+assert.deepStrictEqual(core.completedTiers(BASIC.concat(ADVANCED)), ['basic', 'advanced']);
+assert.deepStrictEqual(core.completedTiers(IDS), ['basic', 'advanced', 'legend']);
+assert.deepStrictEqual(core.unlockedTitles(['first']), ['starter']);
+assert.deepStrictEqual(core.unlockedTitles(BASIC), ['starter', 'steady', 'keeper', 'explorer', 'rooted']);
+assert.ok(core.unlockedTitles(IDS).includes('whole') && core.unlockedTitles(IDS).includes('mythic'));
+assert.equal(core.titleUnlocked('mythic', BASIC), false);
+assert.equal(core.titleUnlocked('rooted', BASIC), true);
+assert.deepStrictEqual(core.normalizeStyle({ icon: 'basic', banner: 'legend', title: 'rooted', theme: 'harbor' }, BASIC), {
+  theme: 'default', font: 'default', celebration: 'default', icon: 'basic', banner: '', title: 'rooted'
+});
+assert.equal(core.normalizeStyle({ icon: 'legend', banner: 'legend', title: 'mythic' }, LEGEND).banner, 'legend');
+assert.equal(core.normalizeStyle({ title: 'starter' }, []).title, '');
+assert.equal(core.normalizeStyle({ title: 'whole' }, IDS).title, 'whole');
+assert.equal(core.normalizeStyle({ title: '' }, IDS).title, '');
+assert.deepStrictEqual(core.normalizeStyle(null, []), {
+  theme: 'default', font: 'default', celebration: 'default', icon: '', banner: '', title: ''
+});
+
+assert.equal(core.BUYER_FEE_RATE, 0.03);
+assert.equal(core.SELLER_FEE_RATE, 0.03);
+assert.equal(core.PRICE_MIN, 1);
+assert.equal(core.PRICE_MAX, 9999);
+assert.deepStrictEqual(core.feeQuote(100), { price: 100, buyerFee: 3, sellerFee: 3, buyerTotal: 103, sellerNet: 97, platformCut: 6 });
+assert.deepStrictEqual(core.feeQuote('100'), { price: 100, buyerFee: 3, sellerFee: 3, buyerTotal: 103, sellerNet: 97, platformCut: 6 });
+assert.deepStrictEqual(core.feeQuote(1), { price: 1, buyerFee: 0, sellerFee: 0, buyerTotal: 1, sellerNet: 1, platformCut: 0 });
+assert.deepStrictEqual(core.feeQuote(16), { price: 16, buyerFee: 0, sellerFee: 0, buyerTotal: 16, sellerNet: 16, platformCut: 0 });
+assert.deepStrictEqual(core.feeQuote(17), { price: 17, buyerFee: 1, sellerFee: 1, buyerTotal: 18, sellerNet: 16, platformCut: 2 });
+assert.deepStrictEqual(core.feeQuote(50), { price: 50, buyerFee: 2, sellerFee: 2, buyerTotal: 52, sellerNet: 48, platformCut: 4 });
+assert.equal(core.feeQuote(0), null);
+assert.equal(core.feeQuote(10000), null);
+assert.equal(core.feeQuote(1.5), null);
+assert.equal(core.feeQuote('100.5'), null);
+assert.equal(core.feeQuote(-5), null);
+
+assert.equal(core.EARLY_BIRD_START, '2026-12-18');
+assert.equal(core.EARLY_BIRD_END, '2027-06-18');
+assert.equal(core.EARLY_BIRD_ITEM, 'earlybird');
+assert.equal(core.normalizeJoinedAt(''), '2026-12-18');
+assert.equal(core.normalizeJoinedAt('nope', Date.UTC(2027, 6, 1)), '2027-07-01');
+assert.equal(core.normalizeJoinedAt('2027-01-04', Date.UTC(2020, 0, 1)), '2027-01-04');
+assert.equal(core.earlyBirdEligible('2026-12-17'), false);
+assert.equal(core.earlyBirdEligible('2026-12-18'), true);
+assert.equal(core.earlyBirdEligible('2027-06-18'), true);
+assert.equal(core.earlyBirdEligible('2027-06-19'), false);
+assert.equal(core.earlyBirdEligible(''), false);
+
+assert.deepStrictEqual(core.ITEMS.map(i => i.rarity), [
+  'common', 'common', 'common', 'common', 'uncommon', 'uncommon', 'rare', 'rare', 'legendary', 'legendary', 'limited'
+]);
+assert.equal(core.ITEMS.find(i => i.id === 'lantern').when.tier, 'basic');
+assert.equal(core.ITEMS.find(i => i.id === 'crest').when.tier, 'advanced');
+assert.equal(core.ITEMS.find(i => i.id === 'sigil').when.tier, 'legend');
+assert.equal(core.ITEMS.find(i => i.id === 'atlas').when.all, true);
+assert.equal(core.ITEMS.find(i => i.id === 'earlybird').limited, true);
+assert.equal(core.itemById('nope'), null);
+
+const partial = core.syncRewards({ badges: ['first', 'local'] }, '2027-01-01');
+assert.deepStrictEqual(partial.market.grants, ['seed', 'pin', 'earlybird']);
+assert.deepStrictEqual(partial.freshItems, ['seed', 'pin', 'earlybird']);
+const basicPack = core.syncRewards({ badges: BASIC }, '2027-08-01');
+assert.deepStrictEqual(basicPack.market.grants, ['seed', 'ribbon', 'keystone', 'pin', 'lantern']);
+assert.ok(!basicPack.market.grants.includes('earlybird'));
+const allPack = core.syncRewards({ badges: IDS }, '2026-12-18');
+assert.ok(allPack.market.grants.includes('atlas') && allPack.market.grants.includes('sigil') && allPack.market.grants.includes('earlybird'));
+const edge = core.syncRewards({ badges: [] }, '2027-06-18');
+assert.deepStrictEqual(edge.market.grants, ['earlybird']);
+const late = core.syncRewards({ badges: ['first'] }, '2027-06-19');
+assert.deepStrictEqual(late.market.grants, ['seed']);
+
+const soldBird = core.quickSell(edge.market, 'grant:earlybird', 120);
+assert.equal(soldBird.ok, true);
+assert.equal(soldBird.quote.sellerNet, 116);
+assert.equal(soldBird.quote.buyerFee, 4);
+assert.equal(soldBird.quote.sellerFee, 4);
+assert.equal(soldBird.quote.platformCut, 8);
+assert.equal(soldBird.market.coins, 116);
+assert.equal(soldBird.market.platformCut, 8);
+assert.equal(soldBird.market.inventory.some(i => i.item === 'earlybird'), false);
+const noDupSell = core.syncRewards({ badges: [], market: soldBird.market }, '2027-06-18');
+assert.equal(noDupSell.market.inventory.some(i => i.item === 'earlybird'), false);
+assert.ok(noDupSell.market.grants.includes('earlybird'));
+assert.equal(noDupSell.freshItems.length, 0);
+
+const gifted = core.exportGift(edge.market, 'grant:earlybird', 'bird0001');
+assert.equal(gifted.ok, true);
+assert.equal(gifted.market.inventory.length, 0);
+assert.equal(edge.market.inventory.length, 1);
+const noDupGift = core.syncRewards({ market: gifted.market }, '2026-12-20');
+assert.equal(noDupGift.market.inventory.some(i => i.item === 'earlybird'), false);
+const received = core.redeemOffer({ coins: 0 }, gifted.code);
+assert.equal(received.ok, true);
+assert.equal(received.market.inventory[0].item, 'earlybird');
+assert.equal(core.redeemOffer(received.market, gifted.code).error, 'replay');
+assert.equal(core.redeemOffer({ coins: 0 }, 'nope').error, 'invalid');
+assert.equal(core.redeemOffer({ coins: 0 }, gifted.code.slice(0, -1) + 'x').error, 'invalid');
+assert.equal(core.parseCode('LH2.G.earlybird.0.bird0001.deadbeef'), null);
+const keptTrade = core.syncRewards({ market: received.market }, '2027-08-01');
+assert.equal(keptTrade.market.inventory.filter(i => i.item === 'earlybird').length, 1);
+assert.equal(keptTrade.market.grants.includes('earlybird'), false);
+
+const seller = core.syncRewards({ badges: ['first'] }, '2027-08-01').market;
+const sellerCopy = JSON.parse(JSON.stringify(seller));
+const listed = core.exportSale(seller, 'grant:seed', 100, 'sale0001');
+assert.deepStrictEqual(seller, sellerCopy);
+assert.equal(listed.ok, true);
+assert.equal(listed.quote.buyerTotal, 103);
+assert.equal(listed.quote.sellerNet, 97);
+assert.equal(listed.market.inventory.some(i => i.item === 'seed'), false);
+assert.equal(listed.market.listings[0].status, 'open');
+assert.equal(core.exportSale(seller, 'missing', 100, 'sale0002').error, 'missing');
+assert.equal(core.exportSale(seller, 'grant:seed', 0, 'sale0002').error, 'price');
+const buyer = core.normalizeMarket({ coins: 200 });
+const poorWallet = core.normalizeMarket({ coins: 10 });
+const poor = core.redeemOffer(poorWallet, listed.code);
+assert.equal(poor.ok, false);
+assert.equal(poor.error, 'coins');
+assert.equal(poorWallet.coins, 10);
+assert.deepStrictEqual(poorWallet.redeemed, []);
+const bought = core.redeemOffer(buyer, listed.code);
+assert.equal(bought.ok, true);
+assert.equal(bought.market.coins, 97);
+assert.equal(bought.market.platformCut, 3);
+assert.equal(bought.quote.platformCut, 6);
+assert.ok(bought.market.inventory.some(i => i.item === 'seed'));
+assert.equal(core.redeemOffer(bought.market, listed.code).error, 'replay');
+assert.equal(core.parseCode(bought.payout).kind, 'P');
+const claimed = core.claimPayout(listed.market, bought.payout);
+assert.equal(claimed.ok, true);
+assert.equal(claimed.market.coins, 97);
+assert.equal(claimed.market.platformCut, 3);
+assert.equal(claimed.market.listings[0].status, 'sold');
+assert.equal(claimed.market.platformCut + bought.market.platformCut, 6);
+assert.equal(core.claimPayout(claimed.market, bought.payout).error, 'replay');
+assert.equal(core.claimPayout(listed.market, 'LH2.P.seed.100.sale0001.nope').error, 'invalid');
+const cancelled = core.cancelListing(listed.market, 'sale0001');
+assert.equal(cancelled.ok, true);
+assert.equal(cancelled.market.listings[0].status, 'cancelled');
+assert.ok(cancelled.market.inventory.some(i => i.item === 'seed'));
+assert.equal(core.claimPayout(cancelled.market, bought.payout).error, 'listing');
+assert.equal(core.cancelListing(cancelled.market, 'sale0001').error, 'listing');
+
+const quick = core.quickSell(seller, 'grant:seed', 100);
+assert.equal(quick.ok, true);
+assert.equal(quick.market.coins, 97);
+assert.equal(quick.market.platformCut, 6);
+assert.equal(quick.market.ledger[0].kind, 'quicksell');
+assert.equal(core.quickSell(quick.market, 'grant:seed', 100).error, 'missing');
+const shop = core.buyShop(quick.market, 'coinframe');
+assert.equal(shop.ok, true);
+assert.equal(shop.market.coins, 37);
+assert.deepStrictEqual(shop.market.shop, ['coinframe']);
+assert.equal(core.buyShop(shop.market, 'coinframe').error, 'owned');
+assert.equal(core.buyShop(core.normalizeMarket({ coins: 10 }), 'sparkpin').error, 'coins');
+assert.equal(core.buyShop(shop.market, 'nope').error, 'missing');
+
+for (const file of fs.readdirSync(new URL('../lang', import.meta.url)).filter(name => name.endsWith('.json'))) {
+  const pack = JSON.parse(fs.readFileSync(new URL('../lang/' + file, import.meta.url), 'utf8'));
+  assert.equal(typeof pack['ad.premiumBody'], 'string', file);
+  assert.ok(pack['ad.premiumBody'].length > 8 && pack['ad.premiumBody'] !== 'ad.premiumBody', file);
+}
+for (const row of core.TITLES.concat(core.ITEMS, core.TIER_ICONS, core.TIER_BANNERS, core.SHOP)) {
+  assert.equal(typeof en[row.nameKey], 'string', row.nameKey);
+}
+for (const key of ['lvl.inventory', 'lvl.sell', 'lvl.trade', 'lvl.fee.buyer', 'lvl.fee.seller', 'lvl.fee.platform', 'lvl.item.earlybird']) {
+  assert.equal(typeof en[key], 'string', key);
+}
+
+const coreSrc = fs.readFileSync(new URL('../levelup-core.js', import.meta.url), 'utf8');
+assert.match(coreSrc, /BUYER_FEE_RATE = 0\.03/);
+assert.match(coreSrc, /SELLER_FEE_RATE = 0\.03/);
+assert.match(app, /id="lvlProfile"/);
+assert.match(app, /id="lvlInventory"/);
+assert.match(app, /data-act="lvlSell"/);
+assert.match(app, /data-act="lvlGift"/);
+assert.match(app, /data-act="lvlRedeem"/);
+assert.match(app, /feeQuote/);
+assert.equal(home.includes('lvlProfile'), false);
+assert.equal(home.includes('lvlInventory'), false);
+assert.match(version, /"version": "1\.8\.4"/);
+assert.match(sw, /lifehub-v34/);
 
 console.log('levelup-core tests passed');

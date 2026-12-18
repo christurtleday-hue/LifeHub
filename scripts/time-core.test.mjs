@@ -247,9 +247,9 @@ assert.equal(travelFn.includes('clock.travelBody'), false);
 assert.equal(travelFn.includes('yesR'), false);
 assert.equal(travelFn.includes('noR'), false);
 assert.equal(travelFn.includes('applyDeviceZone'), true);
-assert.match(appSrc, /const APP_VERSION = '1\.8\.3'/);
-assert.equal(JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version, '1.8.3');
-assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /const CACHE = 'lifehub-v33'/);
+assert.match(appSrc, /const APP_VERSION = '1\.8\.4'/);
+assert.equal(JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version, '1.8.4');
+assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /const CACHE = 'lifehub-v34'/);
 
 if (process.env.LH_TZ_CHILD) {
   const want = {
