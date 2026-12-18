@@ -5,35 +5,83 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const core = require('../levelup-core.js');
 
-const IDS = ['first', 'streak3', 'streak7', 'goal', 'week', 'local'];
+const BASIC = ['first', 'streak3', 'streak7', 'goal', 'week', 'local'];
+const ADVANCED = ['streak14', 'saves10', 'goals3', 'weeks3', 'locals5'];
+const LEGEND = ['streak30', 'saves50', 'goals10', 'weeks12', 'locals20'];
+const IDS = BASIC.concat(ADVANCED, LEGEND);
 
+assert.deepStrictEqual(core.TIERS.map(t => t.id), ['basic', 'advanced', 'legend']);
+assert.deepStrictEqual(core.TIERS.map(t => t.labelKey), [
+  'lvl.tier.basic',
+  'lvl.tier.advanced',
+  'lvl.tier.legend'
+]);
 assert.deepStrictEqual(core.BADGES.map(b => b.id), IDS);
+assert.deepStrictEqual(core.BADGES.filter(b => b.tier === 'basic').map(b => b.id), BASIC);
+assert.deepStrictEqual(core.BADGES.filter(b => b.tier === 'advanced').map(b => b.id), ADVANCED);
+assert.deepStrictEqual(core.BADGES.filter(b => b.tier === 'legend').map(b => b.id), LEGEND);
 assert.deepStrictEqual(core.BADGES.map(b => b.nameKey), [
   'lvl.badge.first',
   'lvl.badge.streak3',
   'lvl.badge.streak7',
   'lvl.badge.goal',
   'lvl.badge.week',
-  'lvl.badge.local'
+  'lvl.badge.local',
+  'lvl.badge.streak14',
+  'lvl.badge.saves10',
+  'lvl.badge.goals3',
+  'lvl.badge.weeks3',
+  'lvl.badge.locals5',
+  'lvl.badge.streak30',
+  'lvl.badge.saves50',
+  'lvl.badge.goals10',
+  'lvl.badge.weeks12',
+  'lvl.badge.locals20'
 ]);
-assert.deepStrictEqual(core.BADGES.map(b => b.hintKey), [
-  'lvl.badge.firstHint',
-  'lvl.badge.streak3Hint',
-  'lvl.badge.streak7Hint',
-  'lvl.badge.goalHint',
-  'lvl.badge.weekHint',
-  'lvl.badge.localHint'
+assert.ok(core.BADGES.every(b => b.tier === 'basic' ? b.reward === '' : typeof b.reward === 'string' && b.reward));
+
+const REWARD_IDS = ['editorial', 'rounded', 'geometric', 'glow', 'spark', 'harbor', 'ember', 'iris', 'dune', 'confetti'];
+assert.deepStrictEqual(core.REWARDS.map(r => r.id), REWARD_IDS);
+assert.deepStrictEqual(core.REWARDS.map(r => r.kind), [
+  'font', 'font', 'font', 'celebration', 'celebration',
+  'theme', 'theme', 'theme', 'theme', 'celebration'
 ]);
+assert.deepStrictEqual(core.REWARDS.map(r => r.badge), ADVANCED.concat(LEGEND));
+assert.equal(core.rewardFor('first'), null);
+assert.equal(core.rewardFor('streak7'), null);
+assert.equal(core.rewardFor('missing'), null);
+assert.equal(core.rewardFor('streak14').id, 'editorial');
+assert.equal(core.rewardFor('streak14').kind, 'font');
+assert.equal(core.rewardFor('saves50').id, 'ember');
+assert.equal(core.rewardFor('saves50').kind, 'theme');
+assert.equal(core.rewardFor('locals20').id, 'confetti');
+assert.equal(core.rewardById('harbor').badge, 'streak30');
+assert.equal(core.rewardById('nope'), null);
+assert.ok(core.REWARDS.every(r => core.BADGES.some(b => b.id === r.badge && b.reward === r.id)));
 
 const en = JSON.parse(fs.readFileSync(new URL('../lang/en.json', import.meta.url), 'utf8'));
 for (const b of core.BADGES) {
   assert.equal(typeof en[b.nameKey], 'string', b.nameKey);
   assert.equal(typeof en[b.hintKey], 'string', b.hintKey);
 }
+for (const tier of core.TIERS) assert.equal(typeof en[tier.labelKey], 'string', tier.labelKey);
+for (const r of core.REWARDS) assert.equal(typeof en[r.nameKey], 'string', r.nameKey);
 assert.equal(typeof en['lvl.badges'], 'string');
+assert.equal(typeof en['lvl.badgesLead'], 'string');
+assert.equal(typeof en['lvl.rewards'], 'string');
+assert.equal(typeof en['lvl.rewardsLead'], 'string');
+assert.equal(typeof en['lvl.reward.default'], 'string');
+assert.equal(typeof en['lvl.reward.kind.theme'], 'string');
+assert.equal(typeof en['lvl.reward.kind.font'], 'string');
+assert.equal(typeof en['lvl.reward.kind.celebration'], 'string');
 assert.equal(typeof en['lvl.badge.earned'], 'string');
 assert.ok(en['lvl.badge.toast'].includes('{name}'));
 assert.ok(en['lvl.badge.toastMany'].includes('{n}'));
+assert.ok(en['lvl.badge.toastReward'].includes('{name}') && en['lvl.badge.toastReward'].includes('{reward}'));
+assert.ok(en['lvl.reward.unlocks'].includes('{reward}'));
+assert.ok(en['lvl.reward.yours'].includes('{reward}'));
+assert.ok(en['lvl.reward.needs'].includes('{badge}'));
+assert.ok(en['lvl.lead'].toLowerCase().includes('font'));
 
 assert.strictEqual(core.longestStreak([]), 0);
 assert.strictEqual(core.longestStreak(null), 0);
@@ -47,7 +95,31 @@ assert.strictEqual(core.longestStreak([
   '2026-12-01'
 ]), 7);
 
+function days(start, n) {
+  const [y, m, d] = start.split('-').map(Number);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, d + i));
+    out.push(dt.toISOString().slice(0, 10));
+  }
+  return out;
+}
 function logs(dates) { return dates.map(date => ({ date, amount: 1 })); }
+function goals(n) { return Array.from({ length: n }, () => ({ target: 10, saved: 10 })); }
+function done(n) {
+  const out = {};
+  for (let i = 1; i <= n; i++) out['2026-W' + i] = 'nospend';
+  return out;
+}
+function checkins(n) { return Array.from({ length: n }, (_, i) => ({ id: 'c' + i, name: 'Place ' + i })); }
+
+assert.deepStrictEqual(core.stats(null), { streak: 0, logs: 0, goals: 0, challenges: 0, checkins: 0 });
+assert.deepStrictEqual(core.stats({
+  logs: [null, 'x', { date: '2026-12-01' }, { date: '2026-12-01' }],
+  goals: [{ target: 0, saved: 5 }, { target: 10, saved: 10 }, { target: '5', saved: '4' }],
+  done: { a: '', b: 'walk', c: '  ' },
+  checkins: [{}, { name: '  ' }, { at: '2026-12-01' }, { id: 'z' }]
+}), { streak: 1, logs: 2, goals: 1, challenges: 1, checkins: 2 });
 
 assert.deepStrictEqual(core.qualify(null), []);
 assert.deepStrictEqual(core.qualify({}), []);
@@ -58,29 +130,39 @@ assert.deepStrictEqual(core.qualify({ logs: logs(['2026-12-01', '2026-12-02', '2
 assert.deepStrictEqual(core.qualify({
   logs: logs(['2026-03-01', '2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06', '2026-03-07'])
 }), ['first', 'streak3', 'streak7']);
+assert.deepStrictEqual(core.qualify({ logs: logs(days('2026-01-01', 14)) }), ['first', 'streak3', 'streak7', 'streak14', 'saves10']);
+assert.deepStrictEqual(core.qualify({ logs: logs(days('2026-01-01', 30)) }), ['first', 'streak3', 'streak7', 'streak14', 'saves10', 'streak30']);
+assert.deepStrictEqual(core.qualify({ logs: logs(days('2026-01-01', 50)) }), ['first', 'streak3', 'streak7', 'streak14', 'saves10', 'streak30', 'saves50']);
+assert.deepStrictEqual(core.qualify({ logs: logs(Array.from({ length: 10 }, () => '2026-12-01')) }), ['first', 'saves10']);
 
 assert.deepStrictEqual(core.qualify({ goals: [{ target: 0, saved: 0 }] }), []);
 assert.deepStrictEqual(core.qualify({ goals: [{ target: 100, saved: 99 }] }), []);
 assert.deepStrictEqual(core.qualify({ goals: [{ target: '100', saved: '100' }] }), ['goal']);
 assert.deepStrictEqual(core.qualify({ goals: [{ target: 20, saved: 25 }, { target: 10, saved: 1 }] }), ['goal']);
 assert.deepStrictEqual(core.qualify({ goals: null }), []);
+assert.deepStrictEqual(core.qualify({ goals: goals(3) }), ['goal', 'goals3']);
+assert.deepStrictEqual(core.qualify({ goals: goals(10) }), ['goal', 'goals3', 'goals10']);
 
 assert.deepStrictEqual(core.qualify({ done: {} }), []);
 assert.deepStrictEqual(core.qualify({ done: [] }), []);
 assert.deepStrictEqual(core.qualify({ done: { '2026-W50': '' } }), []);
 assert.deepStrictEqual(core.qualify({ done: { '2026-W50': 'nospend' } }), ['week']);
+assert.deepStrictEqual(core.qualify({ done: done(3) }), ['week', 'weeks3']);
+assert.deepStrictEqual(core.qualify({ done: done(12) }), ['week', 'weeks3', 'weeks12']);
 
 assert.deepStrictEqual(core.qualify({ checkins: [] }), []);
 assert.deepStrictEqual(core.qualify({ checkins: [{}] }), []);
 assert.deepStrictEqual(core.qualify({ checkins: [{ name: '  ' }] }), []);
 assert.deepStrictEqual(core.qualify({ checkins: [{ name: 'Cafe' }] }), ['local']);
 assert.deepStrictEqual(core.qualify({ checkins: [{ at: '2026-12-01' }] }), ['local']);
+assert.deepStrictEqual(core.qualify({ checkins: checkins(5) }), ['local', 'locals5']);
+assert.deepStrictEqual(core.qualify({ checkins: checkins(20) }), ['local', 'locals5', 'locals20']);
 
-const kept = { logs: [], badges: ['streak7', 'streak3', 'streak3', 'nope'] };
+const kept = { logs: [], badges: ['streak7', 'streak3', 'streak3', 'nope', 'saves50'] };
 const keptCopy = JSON.parse(JSON.stringify(kept));
 const keptOut = core.sync(kept);
 assert.deepStrictEqual(kept, keptCopy);
-assert.deepStrictEqual(keptOut.badges, ['streak3', 'streak7']);
+assert.deepStrictEqual(keptOut.badges, ['streak3', 'streak7', 'saves50']);
 assert.deepStrictEqual(keptOut.fresh, []);
 
 const backfill = core.sync({
@@ -89,8 +171,8 @@ const backfill = core.sync({
   done: { '2026-W51': 'round' },
   checkins: [{ id: 'c1', name: 'Bakery', at: '2026-12-18' }]
 });
-assert.deepStrictEqual(backfill.badges, IDS);
-assert.deepStrictEqual(backfill.fresh, IDS);
+assert.deepStrictEqual(backfill.badges, BASIC);
+assert.deepStrictEqual(backfill.fresh, BASIC);
 
 const again = core.sync({
   logs: logs(['2026-12-18']),
@@ -102,6 +184,11 @@ const again = core.sync({
 assert.deepStrictEqual(again.badges, IDS);
 assert.deepStrictEqual(again.fresh, []);
 
+const cleared = core.sync({ logs: [], goals: [], done: {}, checkins: [], badges: ['streak30', 'editorial'] });
+assert.deepStrictEqual(cleared.badges, ['streak30']);
+assert.deepStrictEqual(cleared.fresh, []);
+assert.equal(core.normalizeEquip({ theme: 'harbor', font: 'default', celebration: 'default' }, cleared.badges).theme, 'harbor');
+
 const oneNew = core.sync({
   logs: [{ date: '2026-12-01' }],
   badges: ['local']
@@ -109,13 +196,65 @@ const oneNew = core.sync({
 assert.deepStrictEqual(oneNew.badges, ['first', 'local']);
 assert.deepStrictEqual(oneNew.fresh, ['first']);
 
+const harderFresh = core.sync({
+  logs: logs(days('2026-01-01', 14)),
+  badges: BASIC
+});
+assert.deepStrictEqual(harderFresh.fresh, ['streak14', 'saves10']);
+assert.ok(harderFresh.badges.includes('streak14') && harderFresh.badges.includes('saves10'));
+
 assert.deepStrictEqual(core.sync(null), { badges: [], fresh: [] });
 assert.deepStrictEqual(core.sync({ badges: 'nope' }).badges, []);
 
+assert.deepStrictEqual(core.normalizeEquip(null, []), { theme: 'default', font: 'default', celebration: 'default' });
+assert.deepStrictEqual(core.normalizeEquip({ theme: 'harbor', font: 'editorial', celebration: 'confetti' }, []), {
+  theme: 'default', font: 'default', celebration: 'default'
+});
+assert.deepStrictEqual(core.normalizeEquip({
+  theme: 'harbor',
+  font: 'editorial',
+  celebration: 'glow'
+}, ['streak30', 'streak14', 'weeks3']), {
+  theme: 'harbor', font: 'editorial', celebration: 'glow'
+});
+assert.deepStrictEqual(core.normalizeEquip({ theme: 'editorial', font: 'harbor', celebration: 'nope' }, IDS), {
+  theme: 'default', font: 'default', celebration: 'default'
+});
+assert.equal(core.normalizeEquip({ theme: 'ember' }, ['saves50']).theme, 'ember');
+assert.equal(core.normalizeEquip({ theme: 'ember' }, ['saves10']).theme, 'default');
+
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 assert.match(sw, /'\.\/levelup-core\.js'/);
 assert.match(sw, /levelup-core\\.js/);
 assert.match(html, /<script src="levelup-core\.js"><\/script>\s*<script src="app\.js"><\/script>/);
+
+const extrasStart = app.indexOf('function ensureExtras()');
+const extrasEnd = app.indexOf('function renderClocks()', extrasStart);
+const extras = app.slice(extrasStart, extrasEnd);
+assert.ok(extrasStart > 0 && extrasEnd > extrasStart);
+assert.match(extras, /settleBadges\(\)/);
+assert.equal(extras.includes('toast('), false);
+assert.match(app, /lvl\.badge\.toastReward/);
+assert.match(app, /data-act="lvlEquip"/);
+assert.match(app, /dataset\.reward/);
+assert.match(app, /dataset\.font/);
+
+const homeStart = app.indexOf('function renderHome()');
+const homeEnd = app.indexOf('function searchResults(', homeStart);
+const home = app.slice(homeStart, homeEnd);
+assert.equal(home.includes('badgeCard'), false);
+assert.equal(home.includes('lvl-badges'), false);
+assert.equal(home.includes('lvlRewards'), false);
+
+for (const id of ['harbor', 'ember', 'iris', 'dune']) {
+  assert.match(css, new RegExp('data-reward=' + id));
+  assert.match(css, new RegExp('data-theme=dark\\]\\[data-reward=' + id));
+}
+for (const id of ['editorial', 'rounded', 'geometric']) assert.match(css, new RegExp('data-font=' + id));
+for (const id of ['glow', 'spark', 'confetti']) assert.match(css, new RegExp('#toast\\.' + id));
+assert.equal(/fonts\.google|fonts\.gstatic|@import\s+url\(/.test(css), false);
 
 console.log('levelup-core tests passed');
