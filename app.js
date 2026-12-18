@@ -521,7 +521,7 @@ function seed(name, regionCode, sample, moneyPrefs) {
   const zone = Time.deviceZone();
   const st = {
     v: 1, created: Date.now(),
-    profile: { name: name || 'Me', region: regionCode || 'AU', locale, currency: cur, lang: (moneyPrefs && moneyPrefs.lang) || (window.LH && LH.code) || 'en', location: '', homeZone: zone },
+    profile: { name: name || 'Me', region: regionCode || 'AU', locale, currency: cur, lang: (moneyPrefs && moneyPrefs.lang) || (window.LH && LH.code) || 'en', location: '', homeZone: zone, joinedAt: Time.dayISO(new Date(), zone), createdAt: Time.dayISO(new Date(), zone) },
     auth: { method: null },
     settings: { theme: 'system', textSize: 'normal', lockMinutes: 5, preferWifi: true, notify: { messages: false, emergency: false }, banners: ['emergency', 'calendar', 'medical', 'banking', 'chat', 'contacts', 'social', 'utilities', 'documents', 'levelup', 'addnew'].map(id => ({ id, hidden: false })) },
     medical: { bloodType: '', organDonor: false, allergies: [], conditions: [], medications: [], appointments: [], family: [], doctor: { name: '', clinic: '', phone: '' }, medicare: { number: '', irn: '', expiry: '' }, notes: '', showOnLock: true },
@@ -3794,7 +3794,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.3';
+const APP_VERSION = '1.8.4';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -3944,19 +3944,15 @@ function ensureExtras() {
   if (!S.level.done || typeof S.level.done !== 'object') { S.level.done = {}; changed = true; }
   if (S.level.xp == null) { S.level.xp = 0; changed = true; }
   if (!S.level.equip || typeof S.level.equip !== 'object' || Array.isArray(S.level.equip)) {
-    S.level.equip = { theme: 'default', font: 'default', celebration: 'default' };
+    S.level.equip = { theme: 'default', font: 'default', celebration: 'default', icon: '', banner: '', title: '' };
     changed = true;
   }
-  settleBadges();
-  const core = window.LifeHubLevelCore;
-  if (core) {
-    const next = core.normalizeEquip(S.level.equip, S.level.badges);
-    const prev = S.level.equip || {};
-    if (prev.theme !== next.theme || prev.font !== next.font || prev.celebration !== next.celebration) {
-      S.level.equip = next;
-      changed = true;
-    }
+  if (S.profile && window.LifeHubLevelCore) {
+    const joined = window.LifeHubLevelCore.normalizeJoinedAt(S.profile.joinedAt || S.profile.createdAt, S.created);
+    if (S.profile.joinedAt !== joined) { S.profile.joinedAt = joined; changed = true; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(S.profile.createdAt || ''))) { S.profile.createdAt = joined; changed = true; }
   }
+  settleBadges();
   return changed;
 }
 function renderClocks() {
@@ -4193,17 +4189,31 @@ function levelTheme() {
   if (!isPremium() && S.level.theme !== 'classic') return 'classic';
   return S.level.theme || 'classic';
 }
+let freshItemIds = [];
 function settleBadges() {
   const core = window.LifeHubLevelCore;
   if (!core || !S || !S.level) return [];
-  const out = core.sync(S.level);
+  const pack = core.syncRewards(S.level, S.profile && S.profile.joinedAt);
+  let changed = false;
   const prev = Array.isArray(S.level.badges) ? S.level.badges : [];
-  const next = out.badges;
+  const next = pack.badges;
   if (prev.length !== next.length || prev.some((id, i) => id !== next[i])) {
     S.level.badges = next;
-    save();
+    changed = true;
   }
-  return out.fresh;
+  const equip = S.level.equip || {};
+  const style = pack.style;
+  if (['theme', 'font', 'celebration', 'icon', 'banner', 'title'].some(k => (equip[k] || '') !== (style[k] || ''))) {
+    S.level.equip = style;
+    changed = true;
+  }
+  if (JSON.stringify(S.level.market || null) !== JSON.stringify(pack.market)) {
+    S.level.market = pack.market;
+    changed = true;
+  }
+  freshItemIds = pack.freshItems;
+  if (changed) save();
+  return pack.fresh;
 }
 function badgeById(id) {
   const core = window.LifeHubLevelCore;
@@ -4298,18 +4308,212 @@ function weekKey() {
   const one = new Date(d.getFullYear(), 0, 1);
   return d.getFullYear() + '-W' + Math.ceil(((d - one) / 86400000 + one.getDay() + 1) / 7);
 }
+const MARK_SVG = {
+  basic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 21V10"/><path fill="currentColor" d="M12 12c0-4.2 3.2-7.4 8-8-1 5.2-4 8-8 8zM12 15c0-3.2-2.8-6-7-6 1 4.2 3.2 6 7 6z"/></svg>',
+  advanced: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2 20 12l-8 9.8L4 12z"/></svg>',
+  legend: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.2 14.6 8.5l6.8.6-5.1 4.4 1.6 6.6L12 16.8 6.1 20.1l1.6-6.6-5.1-4.4 6.8-.6z"/></svg>'
+};
+function feeList(q) {
+  const rows = [
+    ['lvl.fee.ask', q.price],
+    ['lvl.fee.buyer', q.buyerFee],
+    ['lvl.fee.seller', q.sellerFee],
+    ['lvl.fee.buyerPays', q.buyerTotal],
+    ['lvl.fee.youReceive', q.sellerNet],
+    ['lvl.fee.platform', q.platformCut]
+  ];
+  return `<ul class="lvl-fee">${rows.map(([k, n]) => `<li><span>${esc(t(k))}</span><b>${n}</b></li>`).join('')}</ul>`;
+}
+function showTradeCode(titleKey, leadKey, code) {
+  openSheet(`<h2>${esc(t(titleKey))}</h2><p class="small muted">${esc(t(leadKey))}</p><p class="lvl-code">${esc(code)}</p><button type="button" class="btn full" data-copy="${esc(code)}">${esc(t('lvl.copy'))}</button>`, el => {
+    const btn = el.querySelector('[data-copy]');
+    if (btn) btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copy || ''); toast(t('lvl.copied')); }
+      catch (e) { toast(t('lvl.code')); }
+    };
+  });
+}
+function profileCard() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level || !S.profile) return '';
+  const style = core.normalizeStyle(S.level.equip, S.level.badges);
+  const market = core.normalizeMarket(S.level.market);
+  const st = levelState();
+  const into = st.xp % 100;
+  const bannerMeta = style.banner ? core.TIER_BANNERS.find(b => b.id === style.banner) : null;
+  const titleMeta = style.title ? core.TITLES.find(x => x.id === style.title) : null;
+  const banner = bannerMeta ? `<div class="lvl-banner" data-banner="${esc(style.banner)}"><span>${esc(t(bannerMeta.nameKey))}</span></div>` : '';
+  const icon = style.icon ? `<span class="lvl-icon" data-icon="${esc(style.icon)}">${MARK_SVG[style.icon] || ''}</span>` : av(S.profile.name || '', 48);
+  const title = titleMeta ? `<span class="lvl-title">${esc(t(titleMeta.nameKey))}</span>` : '';
+  const frame = market.shop.includes('coinframe') ? ' frame' : '';
+  const aurora = levelTheme() === 'aurora' ? ' lvl-aurora' : '';
+  const pin = market.shop.includes('sparkpin') ? '<i class="lvl-pin" aria-hidden="true"></i>' : '';
+  return `<div class="card lvl-profile${frame}${aurora}" id="lvlProfile">${banner}<div class="lvl-id">${icon}<span class="who"><b>${esc(S.profile.name || '')}</b>${title}<span class="small muted">${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</span><span class="lvl-coins">${pin}${esc(t('lvl.coins', { n: market.coins }))}</span></span></div><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted lvl-lead">${esc(t('lvl.lead'))}</p></div>`;
+}
+function marksCard() {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return '';
+  const style = core.normalizeStyle(S.level.equip, S.level.badges);
+  const block = (kind, rows) => {
+    const label = kind === 'icon' ? 'lvl.icon' : kind === 'banner' ? 'lvl.bannerMark' : 'lvl.titles';
+    const options = [{ id: '', nameKey: kind === 'title' ? 'lvl.titleNone' : 'common.none' }].concat(rows);
+    const buttons = options.map(r => {
+      const on = (style[kind] || '') === r.id;
+      const unlocked = !r.id || (kind === 'title' ? core.titleUnlocked(r.id, S.level.badges) : core.tierComplete(S.level.badges, r.id));
+      const sub = unlocked ? '' : t('lvl.lockedMark');
+      return `<button type="button" class="btn sm lvl-pick${on ? ' on' : ''}${unlocked ? '' : ' locked'}" data-act="lvlEquip" data-kind="${kind}" data-id="${esc(r.id)}" ${unlocked ? '' : 'disabled'} aria-pressed="${on ? 'true' : 'false'}"><span class="nm">${esc(t(r.nameKey))}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</button>`;
+    }).join('');
+    return `<div class="lvl-kind"><b>${esc(t(label))}</b><div class="lvl-picks">${buttons}</div></div>`;
+  };
+  return `<div class="card" id="lvlMarks"><b>${esc(t('lvl.marks'))}</b><p class="small muted">${esc(t('lvl.marksLead'))}</p>${block('icon', core.TIER_ICONS)}${block('banner', core.TIER_BANNERS)}${block('title', core.TITLES)}</div>`;
+}
+function rarityName(rarity) {
+  if (rarity === 'uncommon') return t('lvl.rarity.uncommon');
+  if (rarity === 'rare') return t('lvl.rarity.rare');
+  if (rarity === 'legendary') return t('lvl.rarity.legendary');
+  if (rarity === 'limited') return t('lvl.rarity.limited');
+  return t('lvl.rarity.common');
+}
+function inventoryCard(market) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !market) return '';
+  const rows = market.inventory.map(row => {
+    const item = core.itemById(row.item);
+    if (!item) return '';
+    return `<div class="lvl-item"><span class="grow"><b>${esc(t(item.nameKey))}</b><span>${esc(rarityName(item.rarity))} · ${esc(t('lvl.suggest', { n: item.value }))}</span></span><span class="acts"><button type="button" class="btn sm" data-act="lvlSell" data-id="${esc(row.uid)}">${esc(t('lvl.sell'))}</button><button type="button" class="btn sm" data-act="lvlGift" data-id="${esc(row.uid)}">${esc(t('lvl.trade'))}</button></span></div>`;
+  }).join('');
+  const empty = rows ? '' : `<p class="small muted">${esc(t('lvl.inventoryEmpty'))}</p>`;
+  return `<div class="card" id="lvlInventory"><b>${esc(t('lvl.inventory'))}</b><p class="small muted">${esc(t('lvl.inventoryLead'))}</p>${empty}${rows}<p class="small muted">${esc(t('lvl.platformTotal', { n: market.platformCut }))}</p></div>`;
+}
+function listingsCard(market) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !market) return '';
+  const open = market.listings.filter(row => row.status === 'open');
+  if (!open.length) return '';
+  const rows = open.map(row => {
+    const item = core.itemById(row.item);
+    return `<div class="lvl-item"><span class="grow"><b>${esc(item ? t(item.nameKey) : '')}</b><span>${esc(t('lvl.fee.ask'))} ${row.price}</span><span class="lvl-code">${esc(row.code)}</span></span><button type="button" class="btn sm" data-act="lvlCancel" data-id="${esc(row.id)}">${esc(t('lvl.cancelList'))}</button></div>`;
+  }).join('');
+  return `<div class="card" id="lvlListings"><b>${esc(t('lvl.listings'))}</b>${rows}</div>`;
+}
+function redeemCard() {
+  return `<form id="redeemForm" class="card"><b>${esc(t('lvl.redeem'))}</b><p class="small muted">${esc(t('lvl.redeemLead'))}</p><label class="fld"><span>${esc(t('lvl.code'))}</span><input name="code" placeholder="${esc(t('lvl.redeemPh'))}" autocomplete="off"></label><div id="redeemPreview"></div><button class="btn full" type="submit" data-act="lvlRedeem">${esc(t('lvl.preview'))}</button></form>`;
+}
+function shopCard(market) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !market) return '';
+  const rows = core.SHOP.map(item => {
+    const owned = market.shop.includes(item.id);
+    const btn = owned ? `<span class="tag">${esc(t('lvl.shop.owned'))}</span>` : `<button type="button" class="btn sm" data-act="lvlShop" data-id="${esc(item.id)}">${esc(t('lvl.shop.buy', { n: item.cost }))}</button>`;
+    return `<div class="lvl-item"><span class="grow"><b>${esc(t(item.nameKey))}</b></span>${btn}</div>`;
+  }).join('');
+  return `<div class="card" id="lvlShop"><b>${esc(t('lvl.shop'))}</b><p class="small muted">${esc(t('lvl.shopLead'))}</p>${rows}</div>`;
+}
+function sellItem(uid) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return;
+  ensureExtras();
+  const row = (S.level.market.inventory || []).find(item => item.uid === uid);
+  const item = row && core.itemById(row.item);
+  if (!item) return;
+  openSheet(`<h2>${esc(t('lvl.sell'))}</h2><p class="small muted">${esc(t(item.nameKey))} · ${esc(t('lvl.suggest', { n: item.value }))}</p><label class="fld"><span>${esc(t('lvl.price'))}</span><input id="ask" inputmode="numeric" value="${item.value}"></label><p class="small muted">${esc(t('lvl.priceHint', { min: core.PRICE_MIN, max: core.PRICE_MAX }))}</p><div id="feeBox"></div><p class="small muted">${esc(t('lvl.quickNote'))}</p><p class="small muted">${esc(t('lvl.saleNote'))}</p><p class="small muted">${esc(t('lvl.fee.note'))}</p><button type="button" class="btn full" id="doList">${esc(t('lvl.list'))}</button><button type="button" class="btn primary full" id="doQuick" style="margin-top:8px">${esc(t('lvl.quick'))}</button>`, el => {
+    const input = $('#ask', el);
+    const box = $('#feeBox', el);
+    const read = () => core.feeQuote(String(input.value || '').trim());
+    const paint = () => {
+      const q = read();
+      box.innerHTML = q ? feeList(q) : `<p class="small">${esc(t('lvl.priceBad', { min: core.PRICE_MIN, max: core.PRICE_MAX }))}</p>`;
+    };
+    input.oninput = paint;
+    paint();
+    const go = fn => {
+      const q = read();
+      if (!q) { toast(t('lvl.priceBad', { min: core.PRICE_MIN, max: core.PRICE_MAX })); return; }
+      fn(q);
+    };
+    $('#doQuick', el).onclick = () => go(q => {
+      const out = core.quickSell(S.level.market, uid, q.price);
+      if (!out.ok) return;
+      S.level.market = out.market;
+      save();
+      closeSheet(true);
+      render();
+      toast(t('lvl.sold', { n: out.quote.sellerNet }), toastKind());
+    });
+    $('#doList', el).onclick = () => go(q => {
+      const out = core.exportSale(S.level.market, uid, q.price, uid());
+      if (!out.ok) return;
+      S.level.market = out.market;
+      save();
+      closeSheet(true);
+      render();
+      showTradeCode('lvl.list', 'lvl.listed', out.code);
+    });
+  });
+}
+function giftItem(itemUid) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level) return;
+  ensureExtras();
+  const out = core.exportGift(S.level.market, itemUid, uid());
+  if (!out.ok) { toast(t('lvl.badCode')); return; }
+  S.level.market = out.market;
+  save();
+  render();
+  showTradeCode('lvl.trade', 'lvl.gifted', out.code);
+}
+function previewCode(raw) {
+  const core = window.LifeHubLevelCore;
+  const box = $('#redeemPreview');
+  if (!core || !box) return;
+  const parsed = core.parseCode(raw);
+  if (!parsed) { box.innerHTML = `<p class="small">${esc(t('lvl.badCode'))}</p>`; return; }
+  const item = core.itemById(parsed.item);
+  const name = `<p><b>${esc(item ? t(item.nameKey) : '')}</b></p>`;
+  const action = parsed.kind === 'G' ? 'lvl.acceptGift' : parsed.kind === 'S' ? 'lvl.buy' : 'lvl.claim';
+  const fees = parsed.quote ? feeList(parsed.quote) : '';
+  box.innerHTML = `${name}${fees}<button type="button" class="btn primary full" id="doRedeem">${esc(t(action))}</button>`;
+  const btn = $('#doRedeem');
+  if (btn) btn.onclick = () => commitCode(parsed);
+}
+function commitCode(parsed) {
+  const core = window.LifeHubLevelCore;
+  if (!core || !S || !S.level || !parsed) return;
+  ensureExtras();
+  if (parsed.kind === 'G' || parsed.kind === 'S') {
+    const out = core.redeemOffer(S.level.market, parsed.id);
+    if (!out.ok) { toast(t(out.error === 'replay' ? 'lvl.replay' : out.error === 'coins' ? 'lvl.notEnough' : 'lvl.badCode')); return; }
+    S.level.market = out.market;
+    save();
+    render();
+    if (parsed.kind === 'S') {
+      toast(t('lvl.bought', { n: out.quote.buyerTotal }), toastKind());
+      showTradeCode('lvl.payout', 'lvl.payoutLead', out.payout);
+    } else toast(t('lvl.received'), toastKind());
+    return;
+  }
+  const out = core.claimPayout(S.level.market, parsed.id);
+  if (!out.ok) { toast(t(out.error === 'replay' ? 'lvl.replay' : out.error === 'listing' ? 'lvl.noListing' : 'lvl.badCode')); return; }
+  S.level.market = out.market;
+  save();
+  render();
+  toast(t('lvl.claimed', { n: out.quote.sellerNet }), toastKind());
+}
 function renderLevel() {
   ensureExtras();
   settleBadges();
-  const st = levelState();
-  const into = st.xp % 100;
-  const theme = levelTheme();
+  const market = window.LifeHubLevelCore ? window.LifeHubLevelCore.normalizeMarket(S.level.market) : { inventory: [], listings: [], shop: [], platformCut: 0, coins: 0 };
   const challenges = [{ id: 'nospend', label: t('lvl.nospend'), prem: false }, { id: 'round', label: t('lvl.round'), prem: true }, { id: 'walk', label: t('lvl.walk'), prem: true }];
   const wk = weekKey();
   const goals = S.level.goals.map(g => `<div class="li"><span class="grow"><b>${esc(g.name)}</b><span>${money(g.saved || 0)} / ${money(g.target || 0)}</span></span></div>`).join('');
-  const body = `<div class="card ${theme === 'aurora' ? 'lvl-aurora' : ''}"><b>${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</b><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted">${esc(t('lvl.lead'))}</p></div>
+  const body = `${profileCard()}
     ${badgeCard()}
     ${rewardCard()}
+    ${marksCard()}
+    ${inventoryCard(market)}
+    ${listingsCard(market)}
+    ${redeemCard()}
+    ${shopCard(market)}
     <form id="saveForm" class="card"><b>${esc(t('lvl.log'))}</b>
       <label class="fld"><span>${esc(t('lvl.notePh'))}</span><input name="note" placeholder="${esc(t('lvl.notePh'))}"></label>
       <label class="fld"><span>${esc(t('lvl.amount'))}</span><input name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="5"></label>
@@ -4333,6 +4537,7 @@ function renderLevel() {
     ${(S.level.feedback || []).length ? `<button class="btn full" data-act="exportFeedback" style="margin-top:8px">${esc(t('lvl.export'))}</button>` : ''}
     ${(S.level.checkins || []).length ? `<div class="sec-h"><h2>${esc(t('lvl.history'))}</h2></div><div class="list">${S.level.checkins.slice(0, 8).map(c => `<div class="li"><span class="grow"><b>${esc(c.name)}</b><span>${esc(c.at || '')}</span></span></div>`).join('')}</div>` : ''}`;
   return { html: screen({ title: t('lvl.title'), back: '#/home', body, screen: 'levelup' }), after() {
+    const rf = $('#redeemForm'); if (rf) rf.onsubmit = e => { e.preventDefault(); previewCode(rf.code.value); };
     const f = $('#saveForm'); if (f) f.onsubmit = e => { e.preventDefault(); logSaving(f.note.value.trim(), f.amount.value, f.goal && f.goal.value); f.note.value = ''; finishLevelAction(t('common.saved')); };
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
     cleanupFn = () => { destroyPlacesMap(); unmountFriends(); };
@@ -5110,12 +5315,39 @@ const A = {
     if (!core || !S || !S.level) return;
     ensureExtras();
     const kind = el.dataset.kind;
-    if (kind !== 'theme' && kind !== 'font' && kind !== 'celebration') return;
-    const next = core.normalizeEquip(Object.assign({}, S.level.equip, { [kind]: el.dataset.id }), S.level.badges);
-    if (next[kind] !== el.dataset.id) return;
-    S.level.equip = next;
+    if (!['theme', 'font', 'celebration', 'icon', 'banner', 'title'].includes(kind)) return;
+    const requested = el.dataset.id || (kind === 'icon' || kind === 'banner' || kind === 'title' ? '' : 'default');
+    const style = core.normalizeStyle(Object.assign({}, S.level.equip, { [kind]: requested }), S.level.badges);
+    if ((style[kind] || '') !== requested) return;
+    S.level.equip = style;
     save();
     render();
+  },
+  lvlSell: el => sellItem(el.dataset.id),
+  lvlGift: el => giftItem(el.dataset.id),
+  lvlCancel: el => {
+    const core = window.LifeHubLevelCore;
+    if (!core || !S || !S.level) return;
+    ensureExtras();
+    const out = core.cancelListing(S.level.market, el.dataset.id);
+    if (!out.ok) { toast(t('lvl.noListing')); return; }
+    S.level.market = out.market;
+    save();
+    render();
+    toast(t('lvl.cancelled'));
+  },
+  lvlRedeem: el => { const form = el.closest('form'); if (form) previewCode(form.code.value); },
+  lvlShop: el => {
+    const core = window.LifeHubLevelCore;
+    if (!core || !S || !S.level) return;
+    ensureExtras();
+    const out = core.buyShop(S.level.market, el.dataset.id);
+    if (!out.ok) { toast(t(out.error === 'coins' ? 'lvl.notEnough' : out.error === 'owned' ? 'lvl.shop.owned' : 'lvl.badCode')); return; }
+    S.level.market = out.market;
+    save();
+    render();
+    const item = core.shopById(el.dataset.id);
+    toast(t('lvl.shop.got', { name: item ? t(item.nameKey) : '' }), toastKind());
   },
   calType: el => { ensureHub(); const k = el.dataset.k; if (!KINDS[k]) return; S.cal.types[k] = !typeOn(k); save(); render(); },
   jumpClashes: () => { const n = document.getElementById('clashes'); if (n) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
