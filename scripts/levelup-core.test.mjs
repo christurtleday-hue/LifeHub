@@ -301,17 +301,36 @@ assert.equal(core.feeQuote(1.5), null);
 assert.equal(core.feeQuote('100.5'), null);
 assert.equal(core.feeQuote(-5), null);
 
-assert.equal(core.EARLY_BIRD_START, '2026-12-18');
-assert.equal(core.EARLY_BIRD_END, '2027-06-18');
+assert.strictEqual(core.PUBLIC_LAUNCH, null);
+assert.strictEqual(core.EARLY_BIRD_START, null);
+assert.strictEqual(core.EARLY_BIRD_END, null);
 assert.equal(core.EARLY_BIRD_ITEM, 'earlybird');
-assert.equal(core.normalizeJoinedAt(''), '2026-12-18');
+assert.strictEqual(core.earlyBirdWindow(), null);
+assert.strictEqual(core.earlyBirdWindow(null), null);
+assert.strictEqual(core.earlyBirdWindow(''), null);
+assert.strictEqual(core.earlyBirdWindow('nope'), null);
+assert.deepStrictEqual(core.earlyBirdWindow('2026-12-18'), { start: '2026-12-18', end: '2027-06-18' });
+assert.deepStrictEqual(core.earlyBirdWindow('2026-08-31'), { start: '2026-08-31', end: '2027-02-28' });
+assert.deepStrictEqual(core.earlyBirdWindow('2023-08-31'), { start: '2023-08-31', end: '2024-02-29' });
+assert.equal(core.normalizeJoinedAt(''), '');
+assert.equal(core.normalizeJoinedAt('nope'), 'nope');
+assert.equal(core.normalizeJoinedAt('2026-12-18'), '2026-12-18');
 assert.equal(core.normalizeJoinedAt('nope', Date.UTC(2027, 6, 1)), '2027-07-01');
 assert.equal(core.normalizeJoinedAt('2027-01-04', Date.UTC(2020, 0, 1)), '2027-01-04');
-assert.equal(core.earlyBirdEligible('2026-12-17'), false);
-assert.equal(core.earlyBirdEligible('2026-12-18'), true);
-assert.equal(core.earlyBirdEligible('2027-06-18'), true);
-assert.equal(core.earlyBirdEligible('2027-06-19'), false);
+assert.equal(core.earlyBirdEligible('2026-12-18'), false);
+assert.equal(core.earlyBirdEligible('2027-01-01'), false);
+assert.equal(core.earlyBirdEligible('2027-06-18'), false);
 assert.equal(core.earlyBirdEligible(''), false);
+assert.equal(core.earlyBirdEligible(null), false);
+assert.equal(core.earlyBirdEligible('2027-01-01', null), false);
+assert.equal(core.earlyBirdEligible('2026-12-17', '2026-12-18'), false);
+assert.equal(core.earlyBirdEligible('2026-12-18', '2026-12-18'), true);
+assert.equal(core.earlyBirdEligible('2027-06-18', '2026-12-18'), true);
+assert.equal(core.earlyBirdEligible('2027-06-19', '2026-12-18'), false);
+assert.equal(core.earlyBirdEligible('2028-01-14', '2028-01-15'), false);
+assert.equal(core.earlyBirdEligible('2028-01-15', '2028-01-15'), true);
+assert.equal(core.earlyBirdEligible('2028-07-15', '2028-01-15'), true);
+assert.equal(core.earlyBirdEligible('2028-07-16', '2028-01-15'), false);
 
 assert.deepStrictEqual(core.ITEMS.map(i => i.rarity), [
   'common', 'common', 'common', 'common', 'uncommon', 'uncommon', 'rare', 'rare', 'legendary', 'legendary', 'limited'
@@ -323,18 +342,102 @@ assert.equal(core.ITEMS.find(i => i.id === 'atlas').when.all, true);
 assert.equal(core.ITEMS.find(i => i.id === 'earlybird').limited, true);
 assert.equal(core.itemById('nope'), null);
 
-const partial = core.syncRewards({ badges: ['first', 'local'] }, '2027-01-01');
+const LAUNCH = '2026-12-18';
+const prelaunch = core.syncRewards({ badges: ['first', 'local'] }, '2027-01-01');
+assert.deepStrictEqual(prelaunch.market.grants, ['seed', 'pin']);
+assert.deepStrictEqual(prelaunch.freshItems, ['seed', 'pin']);
+assert.equal(prelaunch.market.inventory.some(i => i.item === 'earlybird'), false);
+const premature = core.syncRewards({
+  badges: ['first', 'local'],
+  equip: { title: 'starter' },
+  market: {
+    coins: 40,
+    platformCut: 3,
+    grants: ['seed', 'earlybird', 'pin'],
+    inventory: [
+      { uid: 'grant:seed', item: 'seed' },
+      { uid: 'grant:earlybird', item: 'earlybird' },
+      { uid: 'grant:pin', item: 'pin' }
+    ]
+  }
+}, '2026-12-18');
+assert.deepStrictEqual(premature.market.grants, ['seed', 'pin']);
+assert.deepStrictEqual(premature.market.inventory.map(i => i.uid), ['grant:seed', 'grant:pin']);
+assert.equal(premature.market.coins, 40);
+assert.equal(premature.market.platformCut, 3);
+assert.ok(!premature.freshItems.includes('earlybird'));
+assert.deepStrictEqual(premature.badges, ['first', 'local']);
+assert.equal(premature.style.title, 'starter');
+const soldEarly = {
+  coins: 116,
+  platformCut: 8,
+  grants: ['earlybird'],
+  inventory: [{ uid: 'grant:seed', item: 'seed' }],
+  ledger: [{ id: 'grant:earlybird', kind: 'quicksell', item: 'earlybird', price: 120, buyerFee: 4, sellerFee: 4, platformCut: 8, coins: 116 }]
+};
+const keptSold = core.syncRewards({ badges: ['first'], market: soldEarly }, '2026-12-18');
+assert.equal(keptSold.market.coins, 116);
+assert.equal(keptSold.market.platformCut, 8);
+assert.ok(keptSold.market.grants.includes('earlybird'));
+assert.ok(keptSold.market.inventory.some(i => i.item === 'seed'));
+assert.equal(keptSold.market.inventory.some(i => i.item === 'earlybird'), false);
+const listedEarly = {
+  coins: 0,
+  grants: ['earlybird'],
+  inventory: [],
+  listings: [{ id: 'listbird1', uid: 'grant:earlybird', item: 'earlybird', price: 120, code: 'LH2', status: 'open' }]
+};
+const keptList = core.syncRewards({ market: listedEarly }, '2026-12-20');
+assert.equal(keptList.market.listings.length, 1);
+assert.equal(keptList.market.listings[0].status, 'open');
+assert.equal(keptList.market.listings[0].item, 'earlybird');
+assert.ok(keptList.market.grants.includes('earlybird'));
+assert.equal(keptList.market.coins, 0);
+const giftedAway = {
+  coins: 5,
+  grants: ['earlybird'],
+  inventory: [],
+  ledger: [{ id: 'bird0001', kind: 'gift-out', item: 'earlybird', price: 0, buyerFee: 0, sellerFee: 0, platformCut: 0, coins: 0 }]
+};
+const keptGiftOut = core.syncRewards({ market: giftedAway }, '2026-12-18');
+assert.equal(keptGiftOut.market.coins, 5);
+assert.equal(keptGiftOut.market.inventory.some(i => i.item === 'earlybird'), false);
+assert.ok(keptGiftOut.market.grants.includes('earlybird'));
+const tradedIn = {
+  coins: 0,
+  grants: [],
+  inventory: [{ uid: 'in:bird0001', item: 'earlybird' }],
+  ledger: [{ id: 'bird0001', kind: 'gift-in', item: 'earlybird', price: 0, buyerFee: 0, sellerFee: 0, platformCut: 0, coins: 0 }]
+};
+const keptIn = core.syncRewards({ market: tradedIn }, '2027-08-01');
+assert.equal(keptIn.market.inventory.filter(i => i.item === 'earlybird').length, 1);
+assert.equal(keptIn.market.inventory[0].uid, 'in:bird0001');
+assert.equal(keptIn.market.coins, 0);
+const heldOutside = core.syncRewards({
+  market: { coins: 1, grants: ['earlybird'], inventory: [{ uid: 'grant:earlybird', item: 'earlybird' }] }
+}, '2027-08-01', LAUNCH);
+assert.ok(heldOutside.market.grants.includes('earlybird'));
+assert.equal(heldOutside.market.inventory.some(i => i.uid === 'grant:earlybird'), true);
+assert.equal(heldOutside.market.coins, 1);
+
+const partial = core.syncRewards({ badges: ['first', 'local'] }, '2027-01-01', LAUNCH);
 assert.deepStrictEqual(partial.market.grants, ['seed', 'pin', 'earlybird']);
 assert.deepStrictEqual(partial.freshItems, ['seed', 'pin', 'earlybird']);
-const basicPack = core.syncRewards({ badges: BASIC }, '2027-08-01');
+const basicPack = core.syncRewards({ badges: BASIC }, '2027-08-01', LAUNCH);
 assert.deepStrictEqual(basicPack.market.grants, ['seed', 'ribbon', 'keystone', 'pin', 'lantern']);
 assert.ok(!basicPack.market.grants.includes('earlybird'));
-const allPack = core.syncRewards({ badges: IDS }, '2026-12-18');
+const allPack = core.syncRewards({ badges: IDS }, '2026-12-18', LAUNCH);
 assert.ok(allPack.market.grants.includes('atlas') && allPack.market.grants.includes('sigil') && allPack.market.grants.includes('earlybird'));
-const edge = core.syncRewards({ badges: [] }, '2027-06-18');
+const edge = core.syncRewards({ badges: [] }, '2027-06-18', LAUNCH);
 assert.deepStrictEqual(edge.market.grants, ['earlybird']);
-const late = core.syncRewards({ badges: ['first'] }, '2027-06-19');
+const late = core.syncRewards({ badges: ['first'] }, '2027-06-19', LAUNCH);
 assert.deepStrictEqual(late.market.grants, ['seed']);
+const opened = core.syncRewards({ badges: [] }, '2028-07-15', '2028-01-15');
+assert.deepStrictEqual(opened.market.grants, ['earlybird']);
+const beforeOpen = core.syncRewards({ badges: [] }, '2028-01-14', '2028-01-15');
+assert.deepStrictEqual(beforeOpen.market.grants, []);
+const afterClose = core.syncRewards({ badges: [] }, '2028-07-16', '2028-01-15');
+assert.deepStrictEqual(afterClose.market.grants, []);
 
 const soldBird = core.quickSell(edge.market, 'grant:earlybird', 120);
 assert.equal(soldBird.ok, true);
@@ -345,7 +448,7 @@ assert.equal(soldBird.quote.platformCut, 8);
 assert.equal(soldBird.market.coins, 116);
 assert.equal(soldBird.market.platformCut, 8);
 assert.equal(soldBird.market.inventory.some(i => i.item === 'earlybird'), false);
-const noDupSell = core.syncRewards({ badges: [], market: soldBird.market }, '2027-06-18');
+const noDupSell = core.syncRewards({ badges: [], market: soldBird.market }, '2027-06-18', LAUNCH);
 assert.equal(noDupSell.market.inventory.some(i => i.item === 'earlybird'), false);
 assert.ok(noDupSell.market.grants.includes('earlybird'));
 assert.equal(noDupSell.freshItems.length, 0);
@@ -354,7 +457,7 @@ const gifted = core.exportGift(edge.market, 'grant:earlybird', 'bird0001');
 assert.equal(gifted.ok, true);
 assert.equal(gifted.market.inventory.length, 0);
 assert.equal(edge.market.inventory.length, 1);
-const noDupGift = core.syncRewards({ market: gifted.market }, '2026-12-20');
+const noDupGift = core.syncRewards({ market: gifted.market }, '2026-12-20', LAUNCH);
 assert.equal(noDupGift.market.inventory.some(i => i.item === 'earlybird'), false);
 const received = core.redeemOffer({ coins: 0 }, gifted.code);
 assert.equal(received.ok, true);
@@ -363,7 +466,7 @@ assert.equal(core.redeemOffer(received.market, gifted.code).error, 'replay');
 assert.equal(core.redeemOffer({ coins: 0 }, 'nope').error, 'invalid');
 assert.equal(core.redeemOffer({ coins: 0 }, gifted.code.slice(0, -1) + 'x').error, 'invalid');
 assert.equal(core.parseCode('LH2.G.earlybird.0.bird0001.deadbeef'), null);
-const keptTrade = core.syncRewards({ market: received.market }, '2027-08-01');
+const keptTrade = core.syncRewards({ market: received.market }, '2027-08-01', LAUNCH);
 assert.equal(keptTrade.market.inventory.filter(i => i.item === 'earlybird').length, 1);
 assert.equal(keptTrade.market.grants.includes('earlybird'), false);
 
@@ -430,13 +533,18 @@ for (const file of fs.readdirSync(new URL('../lang', import.meta.url)).filter(na
 for (const row of core.TITLES.concat(core.ITEMS, core.TIER_ICONS, core.TIER_BANNERS, core.SHOP)) {
   assert.equal(typeof en[row.nameKey], 'string', row.nameKey);
 }
-for (const key of ['lvl.inventory', 'lvl.sell', 'lvl.trade', 'lvl.fee.buyer', 'lvl.fee.seller', 'lvl.fee.platform', 'lvl.item.earlybird']) {
+for (const key of ['lvl.inventory', 'lvl.sell', 'lvl.trade', 'lvl.fee.buyer', 'lvl.fee.seller', 'lvl.fee.platform', 'lvl.item.earlybird', 'lvl.earlybird.when']) {
   assert.equal(typeof en[key], 'string', key);
 }
+assert.match(en['lvl.earlybird.when'], /public launch/i);
+assert.match(en['lvl.earlybird.when'], /first 6 months/);
+assert.equal(/2026|2027|December|Dec\b/.test(en['lvl.earlybird.when']), false);
 
 const coreSrc = fs.readFileSync(new URL('../levelup-core.js', import.meta.url), 'utf8');
 assert.match(coreSrc, /BUYER_FEE_RATE = 0\.03/);
 assert.match(coreSrc, /SELLER_FEE_RATE = 0\.03/);
+assert.equal(coreSrc.includes("'2026-12-18'"), false);
+assert.equal(coreSrc.includes("'2027-06-18'"), false);
 assert.match(app, /id="lvlProfile"/);
 assert.match(app, /id="lvlInventory"/);
 assert.match(app, /data-act="lvlSell"/);
@@ -445,7 +553,15 @@ assert.match(app, /data-act="lvlRedeem"/);
 assert.match(app, /feeQuote/);
 assert.equal(home.includes('lvlProfile'), false);
 assert.equal(home.includes('lvlInventory'), false);
-assert.match(version, /"version": "1\.8\.4"/);
-assert.match(sw, /lifehub-v34/);
+assert.equal(home.includes('lvl.earlybird.when'), false);
+assert.equal(home.includes('earlybird'), false);
+const inventoryStart = app.indexOf('function inventoryCard(');
+const inventoryEnd = app.indexOf('function listingsCard(', inventoryStart);
+const inventoryFn = app.slice(inventoryStart, inventoryEnd);
+assert.match(inventoryFn, /earlyBirdWindow/);
+assert.match(inventoryFn, /lvl\.earlybird\.when/);
+assert.match(version, /"version": "1\.8\.5"/);
+assert.match(sw, /lifehub-v35/);
+assert.match(app, /const APP_VERSION = '1\.8\.5'/);
 
 console.log('levelup-core tests passed');

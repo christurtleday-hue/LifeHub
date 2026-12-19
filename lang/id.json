@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Api bulan",
   "lvl.item.sigil": "Segel legenda",
   "lvl.item.atlas": "Atlas hidup",
-  "lvl.item.earlybird": "Si paling awal"
+  "lvl.item.earlybird": "Si paling awal",
+  "lvl.earlybird.when": "Si paling awal terbuka saat peluncuran publik, selama 6 bulan pertama."
 }

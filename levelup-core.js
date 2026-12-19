@@ -181,8 +181,8 @@
   const SELLER_FEE_RATE = 0.03;
   const PRICE_MIN = 1;
   const PRICE_MAX = 9999;
-  const EARLY_BIRD_START = '2026-12-18';
-  const EARLY_BIRD_END = '2027-06-18';
+  const PUBLIC_LAUNCH = null;
+  const EARLY_BIRD_MONTHS = 6;
   const EARLY_BIRD_ITEM = 'earlybird';
   const TIER_ICONS = Object.freeze([
     Object.freeze({ id: 'basic', tier: 'basic', nameKey: 'lvl.icon.basic' }),
@@ -308,10 +308,35 @@
         if (validISO(iso)) return iso;
       }
     }
-    return EARLY_BIRD_START;
+    if (value == null) return '';
+    return String(value);
   }
-  function earlyBirdEligible(iso) {
-    return validISO(iso) && iso >= EARLY_BIRD_START && iso <= EARLY_BIRD_END;
+  function addMonthsISO(iso, months) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    const idx = (+m[2] - 1) + months;
+    const year = +m[1] + Math.floor(idx / 12);
+    const month = ((idx % 12) + 12) % 12;
+    const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const day = Math.min(+m[3], last);
+    return year + '-' + pad(month + 1) + '-' + pad(day);
+  }
+  function earlyBirdWindow(launchIso) {
+    const start = arguments.length ? launchIso : PUBLIC_LAUNCH;
+    if (!validISO(start)) return null;
+    return Object.freeze({ start: start, end: addMonthsISO(start, EARLY_BIRD_MONTHS) });
+  }
+  function earlyBirdEligible(iso, launchIso) {
+    const window = arguments.length > 1 ? earlyBirdWindow(launchIso) : earlyBirdWindow();
+    if (!window || !validISO(iso)) return false;
+    return iso >= window.start && iso <= window.end;
+  }
+  function dropPrematureEarlyBird(market) {
+    const uid = 'grant:' + EARLY_BIRD_ITEM;
+    if (!market.inventory.some(row => row.uid === uid && row.item === EARLY_BIRD_ITEM)) return;
+    if (market.listings.some(row => row.item === EARLY_BIRD_ITEM)) return;
+    if (market.ledger.some(row => row.item === EARLY_BIRD_ITEM)) return;
+    market.inventory = market.inventory.filter(row => !(row.uid === uid && row.item === EARLY_BIRD_ITEM));
+    market.grants = market.grants.filter(id => id !== EARLY_BIRD_ITEM);
   }
   function validNonce(nonce) {
     return /^[a-z0-9]{6,32}$/.test(String(nonce || ''));
@@ -459,7 +484,7 @@
     if (i < 0) return null;
     return market.inventory.splice(i, 1)[0];
   }
-  function syncRewards(level, joinedAt) {
+  function syncRewards(level, joinedAt, launchIso) {
     const src = level && typeof level === 'object' ? level : {};
     const badgeSync = sync(src);
     const badges = badgeSync.badges;
@@ -475,7 +500,9 @@
       if (!market.inventory.some(row => row.uid === uid)) market.inventory.push({ uid: uid, item: item.id });
       freshItems.push(item.id);
     }
-    if (earlyBirdEligible(joinedAt) && !granted.has(EARLY_BIRD_ITEM)) {
+    const window = arguments.length > 2 ? earlyBirdWindow(launchIso) : earlyBirdWindow();
+    if (!window) dropPrematureEarlyBird(market);
+    else if (earlyBirdEligible(joinedAt, window.start) && !granted.has(EARLY_BIRD_ITEM)) {
       market.grants.push(EARLY_BIRD_ITEM);
       const uid = 'grant:' + EARLY_BIRD_ITEM;
       if (!market.inventory.some(row => row.uid === uid)) market.inventory.push({ uid: uid, item: EARLY_BIRD_ITEM });
@@ -602,8 +629,9 @@
     SELLER_FEE_RATE: SELLER_FEE_RATE,
     PRICE_MIN: PRICE_MIN,
     PRICE_MAX: PRICE_MAX,
-    EARLY_BIRD_START: EARLY_BIRD_START,
-    EARLY_BIRD_END: EARLY_BIRD_END,
+    PUBLIC_LAUNCH: PUBLIC_LAUNCH,
+    EARLY_BIRD_START: earlyBirdWindow() ? earlyBirdWindow().start : null,
+    EARLY_BIRD_END: earlyBirdWindow() ? earlyBirdWindow().end : null,
     EARLY_BIRD_ITEM: EARLY_BIRD_ITEM,
     longestStreak: longestStreak,
     stats: stats,
@@ -621,6 +649,7 @@
     shopById: shopById,
     feeQuote: feeQuote,
     normalizeJoinedAt: normalizeJoinedAt,
+    earlyBirdWindow: earlyBirdWindow,
     earlyBirdEligible: earlyBirdEligible,
     normalizeMarket: normalizeMarket,
     syncRewards: syncRewards,

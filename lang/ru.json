@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Пламя месяца",
   "lvl.item.sigil": "Печать легенды",
   "lvl.item.atlas": "Атлас жизни",
-  "lvl.item.earlybird": "Ранняя пташка"
+  "lvl.item.earlybird": "Ранняя пташка",
+  "lvl.earlybird.when": "Ранняя пташка открывается в день публичного запуска, на первые 6 месяцев."
 }

@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "เปลวเดือน",
   "lvl.item.sigil": "ตราตำนาน",
   "lvl.item.atlas": "แผนที่ชีวิต",
-  "lvl.item.earlybird": "นกตัวแรก"
+  "lvl.item.earlybird": "นกตัวแรก",
+  "lvl.earlybird.when": "นกตัวแรกเปิดเมื่อเปิดตัวสู่สาธารณะ ใน 6 เดือนแรก"
 }

@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Chama do mês",
   "lvl.item.sigil": "Selo da lenda",
   "lvl.item.atlas": "Atlas da vida",
-  "lvl.item.earlybird": "Madrugador"
+  "lvl.item.earlybird": "Madrugador",
+  "lvl.earlybird.when": "Madrugador abre no lançamento público, nos primeiros 6 meses."
 }

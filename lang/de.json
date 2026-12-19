@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Monatsflamme",
   "lvl.item.sigil": "Legenden-Siegel",
   "lvl.item.atlas": "Lebensatlas",
-  "lvl.item.earlybird": "Frühstarter"
+  "lvl.item.earlybird": "Frühstarter",
+  "lvl.earlybird.when": "Frühstarter öffnet zum öffentlichen Start, in den ersten 6 Monaten."
 }

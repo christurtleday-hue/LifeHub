@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Полум’я місяця",
   "lvl.item.sigil": "Печатка легенди",
   "lvl.item.atlas": "Атлас життя",
-  "lvl.item.earlybird": "Рання пташка"
+  "lvl.item.earlybird": "Рання пташка",
+  "lvl.earlybird.when": "Рання пташка відкривається в день публічного запуску, на перші 6 місяців."
 }

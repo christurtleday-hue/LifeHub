@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Płomień miesiąca",
   "lvl.item.sigil": "Pieczęć legendy",
   "lvl.item.atlas": "Atlas życia",
-  "lvl.item.earlybird": "Ranny ptaszek"
+  "lvl.item.earlybird": "Ranny ptaszek",
+  "lvl.earlybird.when": "Ranny ptaszek otwiera się przy publicznym starcie, przez pierwsze 6 miesięcy."
 }

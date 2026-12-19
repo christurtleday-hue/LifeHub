@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "شعله ماه",
   "lvl.item.sigil": "مهر افسانه",
   "lvl.item.atlas": "اطلس زندگی",
-  "lvl.item.earlybird": "پرنده سحرخیز"
+  "lvl.item.earlybird": "پرنده سحرخیز",
+  "lvl.earlybird.when": "پرنده سحرخیز هنگام عرضه عمومی باز می‌شود، برای ۶ ماه نخست."
 }

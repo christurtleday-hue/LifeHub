@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "মাসের শিখা",
   "lvl.item.sigil": "কিংবদন্তির সিল",
   "lvl.item.atlas": "জীবনের মানচিত্র",
-  "lvl.item.earlybird": "ভোরের পাখি"
+  "lvl.item.earlybird": "ভোরের পাখি",
+  "lvl.earlybird.when": "ভোরের পাখি পাবলিক লঞ্চে খোলে, প্রথম ৬ মাসের জন্য।"
 }

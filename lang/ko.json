@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "한 달의 불꽃",
   "lvl.item.sigil": "전설 인장",
   "lvl.item.atlas": "삶의 지도",
-  "lvl.item.earlybird": "얼리버드"
+  "lvl.item.earlybird": "얼리버드",
+  "lvl.earlybird.when": "얼리버드는 공개 출시 때 열리며, 출시 후 첫 6개월 동안입니다."
 }
