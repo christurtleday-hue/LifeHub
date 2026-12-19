@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "لهب الشهر",
   "lvl.item.sigil": "ختم الأسطورة",
   "lvl.item.atlas": "أطلس الحياة",
-  "lvl.item.earlybird": "الطائر المبكر"
+  "lvl.item.earlybird": "الطائر المبكر",
+  "lvl.earlybird.when": "يفتح الطائر المبكر عند الإطلاق العام، خلال الأشهر الستة الأولى."
 }

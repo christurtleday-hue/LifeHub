@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Flamme du mois",
   "lvl.item.sigil": "Sceau de légende",
   "lvl.item.atlas": "Atlas de vie",
-  "lvl.item.earlybird": "Lève-tôt"
+  "lvl.item.earlybird": "Lève-tôt",
+  "lvl.earlybird.when": "Lève-tôt s'ouvre au lancement public, pendant les 6 premiers mois."
 }

@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Fiamma del mese",
   "lvl.item.sigil": "Sigillo leggenda",
   "lvl.item.atlas": "Atlante di vita",
-  "lvl.item.earlybird": "Mattiniero"
+  "lvl.item.earlybird": "Mattiniero",
+  "lvl.earlybird.when": "Mattiniero si apre al lancio pubblico, per i primi 6 mesi."
 }

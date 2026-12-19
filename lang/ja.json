@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "月の炎",
   "lvl.item.sigil": "伝説の印章",
   "lvl.item.atlas": "人生の地図",
-  "lvl.item.earlybird": "早起き"
+  "lvl.item.earlybird": "早起き",
+  "lvl.earlybird.when": "早起きは一般公開からはじまり、公開から6か月間です。"
 }

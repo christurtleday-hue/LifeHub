@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "月焰",
   "lvl.item.sigil": "传说印记",
   "lvl.item.atlas": "生活地图",
-  "lvl.item.earlybird": "早鸟"
+  "lvl.item.earlybird": "早鸟",
+  "lvl.earlybird.when": "早鸟在公开发布时开放，为发布后的前 6 个月。"
 }

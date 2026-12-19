@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Ay alevi",
   "lvl.item.sigil": "Efsane mührü",
   "lvl.item.atlas": "Yaşam atlası",
-  "lvl.item.earlybird": "Erkenci"
+  "lvl.item.earlybird": "Erkenci",
+  "lvl.earlybird.when": "Erkenci, herkese açık lansmanda açılır, ilk 6 ay boyunca."
 }

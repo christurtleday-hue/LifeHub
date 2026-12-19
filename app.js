@@ -3794,7 +3794,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.4';
+const APP_VERSION = '1.8.5';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4383,7 +4383,8 @@ function inventoryCard(market) {
     return `<div class="lvl-item"><span class="grow"><b>${esc(t(item.nameKey))}</b><span>${esc(rarityName(item.rarity))} · ${esc(t('lvl.suggest', { n: item.value }))}</span></span><span class="acts"><button type="button" class="btn sm" data-act="lvlSell" data-id="${esc(row.uid)}">${esc(t('lvl.sell'))}</button><button type="button" class="btn sm" data-act="lvlGift" data-id="${esc(row.uid)}">${esc(t('lvl.trade'))}</button></span></div>`;
   }).join('');
   const empty = rows ? '' : `<p class="small muted">${esc(t('lvl.inventoryEmpty'))}</p>`;
-  return `<div class="card" id="lvlInventory"><b>${esc(t('lvl.inventory'))}</b><p class="small muted">${esc(t('lvl.inventoryLead'))}</p>${empty}${rows}<p class="small muted">${esc(t('lvl.platformTotal', { n: market.platformCut }))}</p></div>`;
+  const pending = core.earlyBirdWindow() ? '' : `<p class="small muted">${esc(t('lvl.earlybird.when'))}</p>`;
+  return `<div class="card" id="lvlInventory"><b>${esc(t('lvl.inventory'))}</b><p class="small muted">${esc(t('lvl.inventoryLead'))}</p>${pending}${empty}${rows}<p class="small muted">${esc(t('lvl.platformTotal', { n: market.platformCut }))}</p></div>`;
 }
 function listingsCard(market) {
   const core = window.LifeHubLevelCore;

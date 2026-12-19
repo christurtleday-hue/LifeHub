@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Month Flame",
   "lvl.item.sigil": "Legend Sigil",
   "lvl.item.atlas": "Life Atlas",
-  "lvl.item.earlybird": "Early Bird"
+  "lvl.item.earlybird": "Early Bird",
+  "lvl.earlybird.when": "Early Bird opens at public launch, for the first 6 months."
 }

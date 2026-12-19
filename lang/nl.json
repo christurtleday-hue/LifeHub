@@ -1703,5 +1703,6 @@
   "lvl.item.flame": "Maandvlam",
   "lvl.item.sigil": "Legendenzegel",
   "lvl.item.atlas": "Levensatlas",
-  "lvl.item.earlybird": "Vroege vogel"
+  "lvl.item.earlybird": "Vroege vogel",
+  "lvl.earlybird.when": "Vroege vogel opent bij de publieke lancering, de eerste 6 maanden."
 }
