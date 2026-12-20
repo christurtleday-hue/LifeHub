@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Округление одной покупки отложило бы около {money}. Только если хотите.",
   "bank.tipFirst": "Когда удобно, отложите немного до остальных трат.",
   "imp.title": "Импорт",
-  "imp.lead": "Перетащите файл, выберите его или поделитесь им с LifeHub. Он попадёт в нужный раздел.",
-  "imp.pick": "Выбрать файл",
-  "imp.drop": "Перетащите файл сюда",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Добавить из контактов этого устройства",
   "imp.guideTitle": "Как экспортировать",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Печать легенды",
   "lvl.item.atlas": "Атлас жизни",
   "lvl.item.earlybird": "Ранняя пташка",
-  "lvl.earlybird.when": "Ранняя пташка открывается в день публичного запуска, на первые 6 месяцев."
+  "lvl.earlybird.when": "Ранняя пташка открывается в день публичного запуска, на первые 6 месяцев.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

@@ -1529,9 +1529,9 @@
   "bank.tipRound": "گرد کردن یک خرید حدود {money} کنار می‌گذارد. فقط اگر بخواهید.",
   "bank.tipFirst": "وقتی مناسب است، پیش از بقیهٔ خرج کمی را به پس‌انداز ببرید.",
   "imp.title": "وارد کردن",
-  "imp.lead": "پرونده را بیندازید، یکی را انتخاب کنید، یا با LifeHub هم‌رسانی کنید. در بخش درست بایگانی می‌شود.",
-  "imp.pick": "انتخاب پرونده",
-  "imp.drop": "پرونده را اینجا بیندازید",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics، .vcf، CSV، OFX، QIF، PDF",
   "imp.contacts": "افزودن از مخاطبان این دستگاه",
   "imp.guideTitle": "چگونه خروجی بگیرید",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "مهر افسانه",
   "lvl.item.atlas": "اطلس زندگی",
   "lvl.item.earlybird": "پرنده سحرخیز",
-  "lvl.earlybird.when": "پرنده سحرخیز هنگام عرضه عمومی باز می‌شود، برای ۶ ماه نخست."
+  "lvl.earlybird.when": "پرنده سحرخیز هنگام عرضه عمومی باز می‌شود، برای ۶ ماه نخست.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

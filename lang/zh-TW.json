@@ -1529,9 +1529,9 @@
   "bank.tipRound": "把一筆消費湊整，大約能留出 {money}。想做才做。",
   "bank.tipFirst": "方便的時候，先挪一點到儲蓄，再安排其餘開支。",
   "imp.title": "匯入",
-  "imp.lead": "拖入檔案、選擇檔案，或分享到 LifeHub。檔案會歸到對應的部分。",
-  "imp.pick": "選擇檔案",
-  "imp.drop": "把檔案拖到這裡",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics、.vcf、CSV、OFX、QIF、PDF",
   "imp.contacts": "從這台裝置的聯絡人新增",
   "imp.guideTitle": "如何匯出",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "傳說印記",
   "lvl.item.atlas": "生活地圖",
   "lvl.item.earlybird": "早鳥",
-  "lvl.earlybird.when": "早鳥在公開推出時開放，為推出後的前 6 個月。"
+  "lvl.earlybird.when": "早鳥在公開推出時開放，為推出後的前 6 個月。",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

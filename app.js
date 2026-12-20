@@ -8,6 +8,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const Time = window.LifeHubTime;
+const ImportCore = window.LifeHubImportCore;
 function homeZone() {
   const z = S && S.profile && S.profile.homeZone;
   if (z && Time.validZone(z)) return z;
@@ -717,27 +718,13 @@ function pickFiles(accept) {
 }
 const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsText(f); });
 function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
-function parseCSV(t) {
-  const rows = []; let row = [], f = '', q = false;
-  for (let i = 0; i < t.length; i++) { const c = t[i];
-    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
-    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; } else f += c; }
-  if (f || row.length) { row.push(f); rows.push(row); }
-  const hdr = (rows.shift() || []).map(h => h.trim().toLowerCase().replace(/^\ufeff/, ''));
-  return rows.filter(r => r.some(x => x.trim())).map(r => Object.fromEntries(hdr.map((h, i) => [h, (r[i] || '').trim()])));
+function parseCSV(t) { return ImportCore.parseCSV(t); }
+function parseVCard(t) { return ImportCore.parseVCard(t); }
+const pick = (o, ...keys) => ImportCore.pick(o, ...keys);
+function importDayFirst() {
+  return ImportCore.dayFirstFromLocale(homeLocale(), (S && S.profile && S.profile.region) || '');
 }
-function parseVCard(t) {
-  const out = []; const lines = t.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/); let cur = null;
-  for (const ln of lines) { const u = ln.toUpperCase();
-    if (u.startsWith('BEGIN:VCARD')) cur = { name: '', phone: '', email: '' };
-    else if (u.startsWith('END:VCARD')) { if (cur && (cur.name || cur.phone)) out.push(cur); cur = null; }
-    else if (cur) { const i = ln.indexOf(':'); if (i < 0) continue; const k = ln.slice(0, i).toUpperCase(), v = ln.slice(i + 1).trim();
-      if (k.startsWith('FN')) cur.name = v; else if (k.startsWith('N') && !k.startsWith('NOTE') && !k.startsWith('NICK') && !cur.name) cur.name = v.split(';').filter(Boolean).reverse().join(' ');
-      else if (k.includes('TEL') && !cur.phone) cur.phone = v; else if (k.includes('EMAIL') && !cur.email) cur.email = v; else if (k.startsWith('BDAY')) { const m = v.match(/(\d{4})-?(\d{2})-?(\d{2})/); cur.birthday = m ? `${m[1]}-${m[2]}-${m[3]}` : ''; } else if (k.startsWith('ORG')) cur.org = v.replace(/;/g, ' '); } }
-  return out;
-}
-const pick = (o, ...keys) => { for (const k of Object.keys(o)) { if (keys.some(x => k.includes(x)) && o[k]) return o[k]; } return ''; };
+function importDateOpts() { return { dayFirst: importDayFirst(), fallbackDate: todayISO() }; }
 
 /* ---------- auth ---------- */
 async function hash(s) {
@@ -1193,9 +1180,11 @@ function transfer() {
 }
 async function importTx() {
   const f = await pickFile('.csv,text/csv'); if (!f) return; if (!S.accounts.length) return toast(t("Add an account first"));
-  const rows = parseCSV(await readText(f)); let n = 0;
-  rows.forEach(r => { const amt = parseFloat(String(pick(r, 'amount', 'value', 'debit')).replace(/[^\d.-]/g, '')); if (isNaN(amt)) return; const code = String(pick(r, 'currency', 'ccy') || '').toUpperCase(); S.transactions.push({ id: uid(), accountId: S.accounts[0].id, date: dateKey(pick(r, 'date')), desc: pick(r, 'desc', 'narrative', 'detail', 'payee') || 'Imported', amount: amt, currency: /^[A-Z]{3}$/.test(code) ? code : acctCurrency(S.accounts[0]), cat: pick(r, 'cat') || 'Imported' }); n++; });
-  save(); render(); toast(`${esc(t("Imported"))} ${n} ${esc(t("transactions into"))} ${S.accounts[0].name}`);
+  const rows = parseCSV(await readText(f));
+  const result = pushBankRows(ImportCore.csvMoneyRows(rows, importDateOpts()), { silent: true });
+  save(); render();
+  if (!result.added && !result.skipped) return toast(t('imp.noneBank'));
+  toast(t('imp.sectionResult', { section: t('imp.sectionBank'), added: result.added, skipped: result.skipped }));
 }
 let pay = null;
 function renderPay() {
@@ -1351,9 +1340,16 @@ async function importContacts() {
   } catch (e) { return toast(t("Could not read that file")); }
   addImported(rows);
 }
-function addImported(rows) {
-  let n = 0; rows.forEach(r => { if (!r || !(r.name || r.phone)) return; if (S.contacts.some(c => c.name === r.name && c.phone === r.phone)) return; S.contacts.push({ id: uid(), name: r.name || r.phone, phone: r.phone || '', email: r.email || '', relation: r.org || '', ice: false, blocked: false, onLifeHub: false, notes: '', birthday: r.birthday || '', premium: false }); n++; });
-  save(); render(); toast(`${esc(t("Imported"))} ${n} contact${n === 1 ? '' : 's'}`);
+function addImported(rows, opts) {
+  const incoming = (rows || []).filter(r => r && (r.name || r.phone));
+  const { added, skipped } = ImportCore.dedupeContacts(S.contacts, incoming);
+  added.forEach(r => { S.contacts.push({ id: uid(), name: r.name || r.phone, phone: r.phone || '', email: r.email || '', relation: r.org || '', ice: false, blocked: false, onLifeHub: false, notes: '', birthday: r.birthday || '', premium: false }); });
+  if (!(opts && opts.silent)) {
+    save(); render();
+    if (!added.length && !skipped) toast(t('imp.noneContacts'));
+    else toast(t('imp.sectionResult', { section: t('imp.sectionContacts'), added: added.length, skipped }));
+  }
+  return { added: added.length, skipped, empty: !incoming.length };
 }
 async function pickContacts() {
   try { const res = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: true }); addImported(res.map(r => ({ name: (r.name || [])[0], phone: (r.tel || [])[0], email: (r.email || [])[0] }))); } catch (e) { toast(t("Contact picker cancelled")); }
@@ -2323,7 +2319,7 @@ function parseRoster(text, fromISO) {
   return out;
 }
 function parseICS(text) {
-  return Time.parseIcsEvents(text, homeZone()).map(e => ({ ...e, title: e.title || t("Imported event") }));
+  return ImportCore.parseICS(text, homeZone()).map(e => ({ ...e, title: e.title || t("Imported event") }));
 }
 function cursor() { if (!calCursor) calCursor = homeToday(); return calCursor; }
 function clashMark(e) {
@@ -2646,12 +2642,19 @@ function editManual(existing, draft) {
     const del = $('#evDel', el); if (del) del.onclick = () => { closeSheet(true); deleteEv(existing.id); };
   });
 }
+function pushImportedEvents(evs) {
+  const prepared = (evs || []).map(e => ({ ...e, title: e.title || t("Imported event") }));
+  const { added, skipped } = ImportCore.dedupeEvents(S.events, prepared);
+  added.forEach(e => S.events.push({ ...e, id: uid(), source: 'import', sourceLabel: 'Imported', auto: false, hidden: false, color: '#475569', reminderMin: 30, notes: '', loc: e.loc || '' }));
+  return { added: added.length, skipped, empty: !prepared.length };
+}
 async function importIcs() {
   const f = await pickFile('.ics,text/calendar'); if (!f) return;
   const evs = parseICS(await readText(f));
   if (!evs.length) return toast(t("No events found in that file"));
-  evs.forEach(e => S.events.push({ ...e, id: uid(), source: 'import', sourceLabel: 'Imported', auto: false, hidden: false, color: '#475569', reminderMin: 30, notes: '', loc: e.loc || '' }));
-  save(); announceConflicts(); render(); toast(`${esc(t("Imported"))} ${evs.length} event${evs.length === 1 ? '' : 's'}`);
+  const result = pushImportedEvents(evs);
+  save(); announceConflicts(); render();
+  toast(t('imp.sectionResult', { section: t('imp.sectionCal'), added: result.added, skipped: result.skipped }));
 }
 function linkCalendarSilent(name) {
   if (!S.cal.linked) S.cal.linked = {};
@@ -3354,7 +3357,7 @@ async function scanFile(file) {
   if (size > cap && result.level === 'safe') return { level: 'caution', reasons: [{ k: 'safety.partial' }] };
   return result;
 }
-async function addDocFiles(list) {
+async function addDocFiles(list, opts) {
   ensureDocs();
   const kept = [];
   for (const f of [...list].filter(Boolean)) {
@@ -3367,11 +3370,14 @@ async function addDocFiles(list) {
     kept.push(result.level);
     S.docs.items.unshift({ id, name: f.name || 'Untitled', type: f.type || '', size: f.size || 0, added: Date.now(), folderId: docFolder || '', tags: [], safety: result.level, safetyReason: (result.reasons || []).join(' ') });
   }
-  if (!kept.length) return;
+  if (!kept.length) return 0;
   save();
   const n = kept.length;
-  toast(kept.every(level => level === 'safe') ? `Safety check: Safe · saved ${n} file${n === 1 ? '' : 's'} on this device` : `Saved ${n} file${n === 1 ? '' : 's'} on this device`);
-  render();
+  if (!(opts && opts.silent)) {
+    toast(kept.every(level => level === 'safe') ? `Safety check: Safe · saved ${n} file${n === 1 ? '' : 's'} on this device` : `Saved ${n} file${n === 1 ? '' : 's'} on this device`);
+    render();
+  }
+  return n;
 }
 let inboxBusy = false;
 async function absorbInbox() {
@@ -3794,7 +3800,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.5';
+const APP_VERSION = '1.8.6';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4957,60 +4963,112 @@ function exportFeedback() {
   const lines = ['name,up,at,lat,lon,source'].concat((S.level.feedback || []).map(r => [r.name, r.up ? 'up' : 'down', r.at, r.lat, r.lon, r.source].map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')));
   download('lifehub-place-feedback.csv', lines.join('\n'), 'text/csv');
 }
-function parseOFX(text) {
-  return text.split(/<STMTTRN>/i).slice(1).map(b => {
-    const amt = parseFloat(((b.match(/<TRNAMT>([^<\r\n]+)/i) || [])[1] || '').replace(/,/g, ''));
-    const name = ((b.match(/<NAME>([^<\r\n]+)/i) || [])[1] || (b.match(/<MEMO>([^<\r\n]+)/i) || [])[1] || 'Imported').trim();
-    const dt = (b.match(/<DTPOSTED>(\d{8})/i) || [])[1];
-    return { amount: amt, desc: name, date: dt ? dt.slice(0, 4) + '-' + dt.slice(4, 6) + '-' + dt.slice(6, 8) : todayISO() };
-  }).filter(r => isFinite(r.amount));
+function parseOFX(text) { return ImportCore.parseOFX(text, todayISO()); }
+function parseQIF(text) { return ImportCore.parseQIF(text, importDateOpts()); }
+function pushBankRows(rows, opts) {
+  if (!S.accounts.length) {
+    if (!(opts && opts.silent)) toast(t('imp.needAccount'));
+    return { added: 0, skipped: 0, empty: !(rows && rows.length), needAccount: true, section: 'bank' };
+  }
+  const accountId = S.accounts[0].id;
+  const prepared = (rows || []).filter(r => isFinite(r.amount)).map(r => ({ date: r.date || todayISO(), desc: r.desc || 'Imported', amount: r.amount }));
+  const { added, skipped } = ImportCore.dedupeTransactions(S.transactions, prepared, accountId);
+  added.forEach(r => { S.transactions.push({ id: uid(), accountId, date: r.date, desc: r.desc, amount: r.amount, currency: acctCurrency(S.accounts[0]), cat: 'Imported' }); });
+  if (!(opts && opts.silent)) {
+    save(); render();
+    if (!prepared.length) toast(t('imp.noneBank'));
+    else toast(t('imp.sectionResult', { section: t('imp.sectionBank'), added: added.length, skipped }));
+  }
+  return { added: added.length, skipped, empty: !prepared.length, section: 'bank' };
 }
-function parseQIF(text) {
-  return text.split(/\n\^/).map(block => {
-    let date = todayISO(), desc = 'Imported', amount = NaN;
-    block.split(/\n/).forEach(line => {
-      if (line.startsWith('D')) { const m = line.slice(1).trim().match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/); if (m) { let y = Number(m[3]); if (y < 100) y += 2000; date = y + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0'); } }
-      if (line.startsWith('T') || line.startsWith('U')) amount = parseFloat(line.slice(1).replace(/,/g, ''));
-      if (line.startsWith('P') || line.startsWith('M')) desc = line.slice(1).trim() || desc;
-    });
-    return { date, desc, amount };
-  }).filter(r => isFinite(r.amount));
+function emptyImportTally() {
+  return { cal: { added: 0, skipped: 0, empty: 0 }, contacts: { added: 0, skipped: 0, empty: 0 }, bank: { added: 0, skipped: 0, empty: 0 }, docs: { added: 0 }, needAccount: false, files: 0 };
 }
-function pushBankRows(rows) {
-  if (!S.accounts.length) { toast(t('imp.needAccount')); return; }
-  rows.forEach(r => { if (!isFinite(r.amount)) return; S.transactions.push({ id: uid(), accountId: S.accounts[0].id, date: r.date || todayISO(), desc: r.desc || 'Imported', amount: r.amount, currency: acctCurrency(S.accounts[0]), cat: 'Imported' }); });
-  save(); render(); toast(t('imp.sorted', { section: t('imp.sectionBank') }));
+function addImportTally(tally, result) {
+  if (!result) return tally;
+  tally.files++;
+  if (result.needAccount) tally.needAccount = true;
+  if (result.section === 'docs') { tally.docs.added += result.added || 0; return tally; }
+  const bucket = tally[result.section];
+  if (!bucket) return tally;
+  bucket.added += result.added || 0;
+  bucket.skipped += result.skipped || 0;
+  if (result.empty) bucket.empty++;
+  return tally;
 }
-async function routeImport(file) {
-  if (!file) return;
-  const name = file.name.toLowerCase();
-  if (/\.(png|jpe?g|gif|webp|heic|pdf|docx?|rtf|txt)$/i.test(name)) { await addDocFiles([file]); toast(t('imp.sorted', { section: t('imp.sectionDocs') })); return; }
+function importSummaryText(tally) {
+  const parts = [];
+  [['cal', 'imp.sectionCal'], ['contacts', 'imp.sectionContacts'], ['bank', 'imp.sectionBank']].forEach(([key, label]) => {
+    const row = tally[key];
+    if (row.added || row.skipped) parts.push(t('imp.sectionResult', { section: t(label), added: row.added, skipped: row.skipped }));
+    else if (row.empty) parts.push(t(key === 'cal' ? 'imp.noneCal' : key === 'contacts' ? 'imp.noneContacts' : 'imp.noneBank'));
+  });
+  if (tally.docs.added) parts.push(t('imp.docsAdded', { n: tally.docs.added }));
+  if (tally.needAccount) parts.push(t('imp.needAccount'));
+  if (!parts.length) return t('imp.noneFound');
+  return parts.join(' · ');
+}
+let lastImportLine = '';
+async function routeImport(file, opts) {
+  if (!file) return null;
+  const silent = !!(opts && opts.silent);
+  const name = (file.name || '').toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|heic|pdf|docx?|rtf)$/i.test(name)) {
+    const n = await addDocFiles([file], { silent: true });
+    const result = { section: 'docs', added: n || 0, skipped: 0, empty: !n };
+    if (!silent) { lastImportLine = importSummaryText(addImportTally(emptyImportTally(), result)); render(); toast(lastImportLine); }
+    return result;
+  }
   const txt = await readText(file);
-  if (name.endsWith('.ics') || txt.includes('BEGIN:VEVENT')) {
-    const evs = parseICS(txt);
-    evs.forEach(e => S.events.push({ ...e, id: uid(), source: 'import', sourceLabel: 'Imported', auto: false, hidden: false, color: '#475569', reminderMin: 30, notes: '', loc: e.loc || '' }));
-    save(); render(); toast(t('imp.sorted', { section: t('imp.sectionCal') })); return;
+  const kind = ImportCore.importKind(name, txt);
+  let result = null;
+  if (kind === 'ics') {
+    result = Object.assign({ section: 'cal' }, pushImportedEvents(parseICS(txt)));
+  } else if (kind === 'vcf') {
+    result = Object.assign({ section: 'contacts' }, addImported(parseVCard(txt), { silent: true }));
+  } else if (kind === 'ofx') {
+    result = pushBankRows(parseOFX(txt), { silent: true });
+  } else if (kind === 'qif') {
+    result = pushBankRows(parseQIF(txt), { silent: true });
+  } else {
+    let rows = [];
+    try { rows = parseCSV(txt); } catch (e) { rows = []; }
+    if (rows.length && ImportCore.looksMoney(rows)) result = pushBankRows(ImportCore.csvMoneyRows(rows, importDateOpts()), { silent: true });
+    else if (rows.length && ImportCore.looksContact(rows)) result = Object.assign({ section: 'contacts' }, addImported(ImportCore.csvContactRows(rows), { silent: true }));
+    else {
+      const n = await addDocFiles([file], { silent: true });
+      result = { section: 'docs', added: n || 0, skipped: 0, empty: !n };
+    }
   }
-  if (name.endsWith('.vcf') || txt.includes('BEGIN:VCARD')) { addImported(parseVCard(txt)); toast(t('imp.sorted', { section: t('imp.sectionContacts') })); return; }
-  if (name.endsWith('.ofx') || name.endsWith('.qfx') || /<OFX>/i.test(txt)) { pushBankRows(parseOFX(txt)); return; }
-  if (name.endsWith('.qif') || txt.includes('\n^') || txt.trim().startsWith('!Type')) { pushBankRows(parseQIF(txt)); return; }
-  let rows = [];
-  try { rows = parseCSV(txt); } catch (e) { rows = []; }
-  if (rows.length && looksMoney(rows)) {
-    pushBankRows(rows.map(r => ({ amount: parseFloat(String(pick(r, 'amount', 'value', 'debit', 'credit')).replace(/[^\d.-]/g, '')), desc: pick(r, 'desc', 'narrative', 'detail', 'payee', 'name') || 'Imported', date: dateKey(pick(r, 'date')) })));
-    return;
+  if (!silent) {
+    save();
+    lastImportLine = importSummaryText(addImportTally(emptyImportTally(), result));
+    render();
+    toast(lastImportLine);
   }
-  if (rows.length && looksContact(rows)) { addImported(rows.map(r => ({ name: r.name || pick(r, 'name'), phone: pick(r, 'phone', 'mobile', 'tel'), email: pick(r, 'mail') }))); toast(t('imp.sorted', { section: t('imp.sectionContacts') })); return; }
-  await addDocFiles([file]); toast(t('imp.sorted', { section: t('imp.sectionDocs') }));
+  return result;
 }
-function looksMoney(rows) { return Object.keys(rows[0] || {}).some(k => /amount|debit|credit|value/i.test(k)); }
-function looksContact(rows) { return Object.keys(rows[0] || {}).some(k => /phone|email|name|tel/i.test(k)); }
+async function routeImportFiles(fileList) {
+  const files = [...(fileList || [])].filter(Boolean);
+  if (!files.length) return;
+  const tally = emptyImportTally();
+  for (const file of files) addImportTally(tally, await routeImport(file, { silent: true }));
+  save();
+  if (tally.cal.added) announceConflicts();
+  lastImportLine = importSummaryText(tally);
+  render();
+  toast(lastImportLine);
+}
+function looksMoney(rows) { return ImportCore.looksMoney(rows); }
+function looksContact(rows) { return ImportCore.looksContact(rows); }
 function renderImport() {
   const picker = ('contacts' in navigator && 'ContactsManager' in window) ? `<button class="btn full" data-act="pickContacts">${esc(t('imp.contacts'))}</button>` : '';
+  const last = lastImportLine ? `<p class="small" id="importLast">${esc(t('imp.lastResult', { summary: lastImportLine }))}</p>` : '';
   const body = `<p class="muted">${esc(t('imp.lead'))}</p><div class="dropzone" id="importDrop"><b>${esc(t('imp.drop'))}</b><span>${esc(t('imp.types'))}</span></div>
     <button class="btn primary full" data-act="importPick">${esc(t('imp.pick'))}</button>
     <button class="btn full" data-act="importPhotos" style="margin-top:8px">${esc(t('imp.sectionDocs'))}</button>
     ${picker ? `<div style="margin-top:8px">${picker}</div>` : ''}
+    ${last}
     <p class="small muted">${esc(t('imp.share'))}</p>
     <div class="sec-h"><h2>${esc(t('imp.guideTitle'))}</h2></div>
     <div class="card"><p>${esc(t('imp.guideCal'))}</p><p>${esc(t('imp.guideBank'))}</p><p>${esc(t('imp.guideHealth'))}</p></div>`;
@@ -5018,7 +5076,7 @@ function renderImport() {
     const z = $('#importDrop'); if (!z) return;
     z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
     z.ondragleave = () => z.classList.remove('over');
-    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); if (e.dataTransfer.files[0]) routeImport(e.dataTransfer.files[0]); };
+    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); routeImportFiles(e.dataTransfer.files); };
   } };
 }
 setInterval(() => {
@@ -5294,8 +5352,8 @@ const A = {
   toggleClocks: () => { clocksOpen = !clocksOpen; render(); },
   openClocks: () => { clocksOpen = true; if ((location.hash || '') !== '#/home') location.hash = '#/home'; else render(); },
   addClock, removeClock: el => { ensureExtras(); S.clocks = (S.clocks || []).filter(z => z !== el.dataset.z); save(); render(); },
-  importPick: async () => { const f = await pickFile('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.rtf,text/calendar,text/vcard,text/csv'); if (f) routeImport(f); },
-  importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) for (const f of files) await routeImport(f); },
+  importPick: async () => { const files = await pickFiles('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.rtf,text/calendar,text/vcard,text/csv'); if (files && files.length) await routeImportFiles(files); },
+  importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) await routeImportFiles(files); },
   exportFeedback, checkIn: () => { if (!navigator.geolocation) { toast(t('lvl.none')); return; } navigator.geolocation.getCurrentPosition(pos => revealPlaces(pos.coords.latitude, pos.coords.longitude, 'check'), () => toast(t('lvl.none')), { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); },
   placeCheck: el => {
     const p = nearbyShown.find(x => x.id === el.dataset.id);

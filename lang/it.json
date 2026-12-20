@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Arrotondare un acquisto metterebbe da parte circa {money}. Solo se vuoi.",
   "bank.tipFirst": "Quando ti va, sposta un poco nei risparmi prima del resto delle spese.",
   "imp.title": "Importa",
-  "imp.lead": "Trascina un file, scegline uno o condividilo con LifeHub. Finisce nella sezione giusta.",
-  "imp.pick": "Scegli un file",
-  "imp.drop": "Trascina un file qui",
+  "imp.lead": "Trascina i file, sceglili o condividili in LifeHub. Vengono archiviati nella sezione giusta.",
+  "imp.pick": "Scegli file",
+  "imp.drop": "Trascina i file qui",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Aggiungi dai contatti di questo dispositivo",
   "imp.guideTitle": "Come esportare",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Sigillo leggenda",
   "lvl.item.atlas": "Atlante di vita",
   "lvl.item.earlybird": "Mattiniero",
-  "lvl.earlybird.when": "Mattiniero si apre al lancio pubblico, per i primi 6 mesi."
+  "lvl.earlybird.when": "Mattiniero si apre al lancio pubblico, per i primi 6 mesi.",
+  "imp.sectionResult": "{section}: {added} aggiunti, {skipped} saltati",
+  "imp.noneFound": "Nessun elemento valido trovato in questa importazione.",
+  "imp.noneCal": "Nessun evento di calendario trovato.",
+  "imp.noneContacts": "Nessun contatto trovato.",
+  "imp.noneBank": "Nessun movimento bancario trovato.",
+  "imp.docsAdded": "{n} aggiunti a Documenti",
+  "imp.lastResult": "Ultima importazione: {summary}"
 }

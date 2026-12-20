@@ -1529,9 +1529,9 @@
   "bank.tipRound": "การปัดขึ้นหนึ่งรายการจะกันไว้ประมาณ {money} ทำเมื่อคุณต้องการเท่านั้น",
   "bank.tipFirst": "เมื่อสะดวก ย้ายเล็กน้อยไปเงินเก็บก่อนรายจ่ายที่เหลือ",
   "imp.title": "นำเข้า",
-  "imp.lead": "วางไฟล์ เลือกไฟล์ หรือแชร์เข้า LifeHub ไฟล์จะไปอยู่ส่วนที่ตรงกัน",
-  "imp.pick": "เลือกไฟล์",
-  "imp.drop": "วางไฟล์ที่นี่",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "เพิ่มจากรายชื่อในเครื่องนี้",
   "imp.guideTitle": "วิธีส่งออก",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "ตราตำนาน",
   "lvl.item.atlas": "แผนที่ชีวิต",
   "lvl.item.earlybird": "นกตัวแรก",
-  "lvl.earlybird.when": "นกตัวแรกเปิดเมื่อเปิดตัวสู่สาธารณะ ใน 6 เดือนแรก"
+  "lvl.earlybird.when": "นกตัวแรกเปิดเมื่อเปิดตัวสู่สาธารณะ ใน 6 เดือนแรก",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

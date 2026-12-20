@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Eén aankoop afronden zou ongeveer {money} apart zetten. Alleen als je dat wilt.",
   "bank.tipFirst": "Als het uitkomt, zet eerst een beetje apart voordat de rest van de uitgaven komt.",
   "imp.title": "Importeren",
-  "imp.lead": "Sleep een bestand, kies er een of deel het met LifeHub. Het komt in het juiste onderdeel.",
-  "imp.pick": "Kies een bestand",
-  "imp.drop": "Sleep een bestand hierheen",
+  "imp.lead": "Sleep bestanden, kies ze of deel ze met LifeHub. Ze komen in het juiste onderdeel.",
+  "imp.pick": "Bestanden kiezen",
+  "imp.drop": "Sleep bestanden hierheen",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Toevoegen uit de contacten van dit apparaat",
   "imp.guideTitle": "Zo exporteer je",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Legendenzegel",
   "lvl.item.atlas": "Levensatlas",
   "lvl.item.earlybird": "Vroege vogel",
-  "lvl.earlybird.when": "Vroege vogel opent bij de publieke lancering, de eerste 6 maanden."
+  "lvl.earlybird.when": "Vroege vogel opent bij de publieke lancering, de eerste 6 maanden.",
+  "imp.sectionResult": "{section}: {added} toegevoegd, {skipped} overgeslagen",
+  "imp.noneFound": "Geen geldige items gevonden in die import.",
+  "imp.noneCal": "Geen agenda-afspraken gevonden.",
+  "imp.noneContacts": "Geen contacten gevonden.",
+  "imp.noneBank": "Geen banktransacties gevonden.",
+  "imp.docsAdded": "{n} toegevoegd aan Documenten",
+  "imp.lastResult": "Laatste import: {summary}"
 }

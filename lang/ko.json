@@ -1529,9 +1529,9 @@
   "bank.tipRound": "결제 하나를 올리면 약 {money}을 따로 둘 수 있습니다. 원할 때만 하면 됩니다.",
   "bank.tipFirst": "편할 때, 나머지 지출 전에 조금을 저축으로 옮겨 보세요.",
   "imp.title": "가져오기",
-  "imp.lead": "파일을 놓거나 고르거나 LifeHub로 공유하세요. 맞는 항목으로 들어갑니다.",
-  "imp.pick": "파일 고르기",
-  "imp.drop": "여기에 파일을 놓기",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "이 기기의 연락처에서 추가",
   "imp.guideTitle": "내보내는 방법",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "전설 인장",
   "lvl.item.atlas": "삶의 지도",
   "lvl.item.earlybird": "얼리버드",
-  "lvl.earlybird.when": "얼리버드는 공개 출시 때 열리며, 출시 후 첫 6개월 동안입니다."
+  "lvl.earlybird.when": "얼리버드는 공개 출시 때 열리며, 출시 후 첫 6개월 동안입니다.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

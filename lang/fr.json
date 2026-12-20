@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Arrondir un achat mettrait de côté environ {money}. Seulement si vous voulez.",
   "bank.tipFirst": "Quand cela vous va, mettez un peu de côté avant le reste des dépenses.",
   "imp.title": "Importer",
-  "imp.lead": "Déposez un fichier, choisissez-en un ou partagez-le vers LifeHub. Il est rangé dans la bonne section.",
-  "imp.pick": "Choisir un fichier",
-  "imp.drop": "Déposez un fichier ici",
+  "imp.lead": "Déposez des fichiers, choisissez-les ou partagez-les vers LifeHub. Ils sont rangés dans la bonne section.",
+  "imp.pick": "Choisir des fichiers",
+  "imp.drop": "Déposez des fichiers ici",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Ajouter depuis les contacts de cet appareil",
   "imp.guideTitle": "Comment exporter",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Sceau de légende",
   "lvl.item.atlas": "Atlas de vie",
   "lvl.item.earlybird": "Lève-tôt",
-  "lvl.earlybird.when": "Lève-tôt s'ouvre au lancement public, pendant les 6 premiers mois."
+  "lvl.earlybird.when": "Lève-tôt s'ouvre au lancement public, pendant les 6 premiers mois.",
+  "imp.sectionResult": "{section} : {added} ajoutés, {skipped} ignorés",
+  "imp.noneFound": "Aucun élément valide trouvé dans cet import.",
+  "imp.noneCal": "Aucun événement de calendrier trouvé.",
+  "imp.noneContacts": "Aucun contact trouvé.",
+  "imp.noneBank": "Aucune opération bancaire trouvée.",
+  "imp.docsAdded": "{n} ajoutés dans Documents",
+  "imp.lastResult": "Dernier import : {summary}"
 }

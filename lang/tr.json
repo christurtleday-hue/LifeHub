@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Bir alışverişi yuvarlamak yaklaşık {money} ayırır. Yalnızca istersen.",
   "bank.tipFirst": "Sana uygunsa, harcamanın kalanından önce birazını birikime ayır.",
   "imp.title": "İçe aktar",
-  "imp.lead": "Bir dosya bırak, bir dosya seç ya da LifeHub ile paylaş. Dosya doğru bölüme gider.",
-  "imp.pick": "Dosya seç",
-  "imp.drop": "Dosyayı buraya bırak",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Bu cihazın kişilerinden ekle",
   "imp.guideTitle": "Nasıl dışa aktarılır",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Efsane mührü",
   "lvl.item.atlas": "Yaşam atlası",
   "lvl.item.earlybird": "Erkenci",
-  "lvl.earlybird.when": "Erkenci, herkese açık lansmanda açılır, ilk 6 ay boyunca."
+  "lvl.earlybird.when": "Erkenci, herkese açık lansmanda açılır, ilk 6 ay boyunca.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

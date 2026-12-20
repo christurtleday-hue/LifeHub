@@ -1529,9 +1529,9 @@
   "bank.tipRound": "تقريب عملية شراء يضع جانبًا نحو {money}. فقط إذا أردت.",
   "bank.tipFirst": "حين يناسبك، انقل قليلًا إلى الادخار قبل بقية الإنفاق.",
   "imp.title": "استيراد",
-  "imp.lead": "أفلت ملفًا أو اختره أو شاركه مع LifeHub. يُحفظ في القسم المناسب.",
-  "imp.pick": "اختر ملفًا",
-  "imp.drop": "أفلت ملفًا هنا",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics و .vcf و CSV و OFX و QIF و PDF",
   "imp.contacts": "أضف من جهات اتصال هذا الجهاز",
   "imp.guideTitle": "كيفية التصدير",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "ختم الأسطورة",
   "lvl.item.atlas": "أطلس الحياة",
   "lvl.item.earlybird": "الطائر المبكر",
-  "lvl.earlybird.when": "يفتح الطائر المبكر عند الإطلاق العام، خلال الأشهر الستة الأولى."
+  "lvl.earlybird.when": "يفتح الطائر المبكر عند الإطلاق العام، خلال الأشهر الستة الأولى.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

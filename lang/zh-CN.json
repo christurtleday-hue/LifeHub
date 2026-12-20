@@ -1529,9 +1529,9 @@
   "bank.tipRound": "把一笔消费凑整，大约能留出 {money}。想做才做。",
   "bank.tipFirst": "方便的时候，先挪一点到储蓄，再安排其余开支。",
   "imp.title": "导入",
-  "imp.lead": "拖入文件、选择文件，或分享到 LifeHub。文件会归到对应的部分。",
-  "imp.pick": "选择文件",
-  "imp.drop": "把文件拖到这里",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics、.vcf、CSV、OFX、QIF、PDF",
   "imp.contacts": "从这台设备的通讯录添加",
   "imp.guideTitle": "如何导出",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "传说印记",
   "lvl.item.atlas": "生活地图",
   "lvl.item.earlybird": "早鸟",
-  "lvl.earlybird.when": "早鸟在公开发布时开放，为发布后的前 6 个月。"
+  "lvl.earlybird.when": "早鸟在公开发布时开放，为发布后的前 6 个月。",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

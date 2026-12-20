@@ -1529,9 +1529,9 @@
   "bank.tipRound": "עיגול רכישה אחת היה שם בצד בערך {money}. רק אם רוצים.",
   "bank.tipFirst": "כשנוח, העבירו מעט לחיסכון לפני שאר ההוצאות.",
   "imp.title": "ייבוא",
-  "imp.lead": "גררו קובץ, בחרו אחד, או שתפו אל LifeHub. הוא נשמר במדור המתאים.",
-  "imp.pick": "בחירת קובץ",
-  "imp.drop": "גררו קובץ לכאן",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "הוספה מאנשי הקשר של המכשיר",
   "imp.guideTitle": "איך מייצאים",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "חותם אגדה",
   "lvl.item.atlas": "אטלס חיים",
   "lvl.item.earlybird": "הציפור המוקדמת",
-  "lvl.earlybird.when": "הציפור המוקדמת נפתחת בהשקה הציבורית, בששת החודשים הראשונים."
+  "lvl.earlybird.when": "הציפור המוקדמת נפתחת בהשקה הציבורית, בששת החודשים הראשונים.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }
