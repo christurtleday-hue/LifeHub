@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Ein Kauf aufgerundet würde etwa {money} zur Seite legen. Nur wenn du möchtest.",
   "bank.tipFirst": "Wenn es passt, lege ein wenig zurück, bevor der Rest der Ausgaben kommt.",
   "imp.title": "Import",
-  "imp.lead": "Lege eine Datei ab, wähle eine aus oder teile sie mit LifeHub. Sie landet im passenden Bereich.",
-  "imp.pick": "Datei wählen",
-  "imp.drop": "Datei hier ablegen",
+  "imp.lead": "Dateien ablegen, auswählen oder an LifeHub teilen. Sie landen im passenden Bereich.",
+  "imp.pick": "Dateien wählen",
+  "imp.drop": "Dateien hier ablegen",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Aus den Kontakten dieses Geräts hinzufügen",
   "imp.guideTitle": "So exportierst du",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Legenden-Siegel",
   "lvl.item.atlas": "Lebensatlas",
   "lvl.item.earlybird": "Frühstarter",
-  "lvl.earlybird.when": "Frühstarter öffnet zum öffentlichen Start, in den ersten 6 Monaten."
+  "lvl.earlybird.when": "Frühstarter öffnet zum öffentlichen Start, in den ersten 6 Monaten.",
+  "imp.sectionResult": "{section}: {added} hinzugefügt, {skipped} übersprungen",
+  "imp.noneFound": "In diesem Import wurden keine gültigen Einträge gefunden.",
+  "imp.noneCal": "Keine Kalendertermine gefunden.",
+  "imp.noneContacts": "Keine Kontakte gefunden.",
+  "imp.noneBank": "Keine Bankumsätze gefunden.",
+  "imp.docsAdded": "{n} zu Dokumente hinzugefügt",
+  "imp.lastResult": "Letzter Import: {summary}"
 }

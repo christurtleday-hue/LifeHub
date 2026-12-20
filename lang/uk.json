@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Округлення однієї покупки відклало б близько {money}. Лише якщо хочете.",
   "bank.tipFirst": "Коли зручно, відкладіть трохи до решти витрат.",
   "imp.title": "Імпорт",
-  "imp.lead": "Перетягніть файл, виберіть його або поділіться ним із LifeHub. Він потрапить у потрібний розділ.",
-  "imp.pick": "Вибрати файл",
-  "imp.drop": "Перетягніть файл сюди",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Додати з контактів цього пристрою",
   "imp.guideTitle": "Як експортувати",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Печатка легенди",
   "lvl.item.atlas": "Атлас життя",
   "lvl.item.earlybird": "Рання пташка",
-  "lvl.earlybird.when": "Рання пташка відкривається в день публічного запуску, на перші 6 місяців."
+  "lvl.earlybird.when": "Рання пташка відкривається в день публічного запуску, на перші 6 місяців.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

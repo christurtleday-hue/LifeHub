@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Zaokrąglenie jednego zakupu odłożyłoby około {money}. Tylko jeśli chcesz.",
   "bank.tipFirst": "Gdy ci pasuje, odłóż trochę, zanim pójdzie reszta wydatków.",
   "imp.title": "Import",
-  "imp.lead": "Upuść plik, wybierz go albo udostępnij do LifeHub. Trafi do właściwej sekcji.",
-  "imp.pick": "Wybierz plik",
-  "imp.drop": "Upuść plik tutaj",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Dodaj z kontaktów tego urządzenia",
   "imp.guideTitle": "Jak eksportować",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Pieczęć legendy",
   "lvl.item.atlas": "Atlas życia",
   "lvl.item.earlybird": "Ranny ptaszek",
-  "lvl.earlybird.when": "Ranny ptaszek otwiera się przy publicznym starcie, przez pierwsze 6 miesięcy."
+  "lvl.earlybird.when": "Ranny ptaszek otwiera się przy publicznym starcie, przez pierwsze 6 miesięcy.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

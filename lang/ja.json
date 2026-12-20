@@ -1529,9 +1529,9 @@
   "bank.tipRound": "1回の買い物を切り上げると、およそ {money} を別にできます。したいときだけで大丈夫です。",
   "bank.tipFirst": "都合のよいときに、残りの支出の前に少しだけ貯蓄へ移せます。",
   "imp.title": "読み込み",
-  "imp.lead": "ファイルをドロップするか選び、または LifeHub に共有します。合う場所へ振り分けます。",
-  "imp.pick": "ファイルを選ぶ",
-  "imp.drop": "ここにファイルをドロップ",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics、.vcf、CSV、OFX、QIF、PDF",
   "imp.contacts": "この端末の連絡先から追加",
   "imp.guideTitle": "書き出し方",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "伝説の印章",
   "lvl.item.atlas": "人生の地図",
   "lvl.item.earlybird": "早起き",
-  "lvl.earlybird.when": "早起きは一般公開からはじまり、公開から6か月間です。"
+  "lvl.earlybird.when": "早起きは一般公開からはじまり、公開から6か月間です。",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

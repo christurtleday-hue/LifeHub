@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Redondear una compra apartaría unos {money}. Solo si quieres.",
   "bank.tipFirst": "Cuando te venga bien, pasa un poco a ahorros antes del resto del gasto.",
   "imp.title": "Importar",
-  "imp.lead": "Suelta un archivo, elige uno o compártelo con LifeHub. Se archiva en la sección que corresponde.",
-  "imp.pick": "Elegir un archivo",
-  "imp.drop": "Suelta un archivo aquí",
+  "imp.lead": "Suelta archivos, elígelos o compártelos con LifeHub. Se archivan en la sección que corresponde.",
+  "imp.pick": "Elegir archivos",
+  "imp.drop": "Suelta archivos aquí",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Añadir desde los contactos de este dispositivo",
   "imp.guideTitle": "Cómo exportar",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Sello de leyenda",
   "lvl.item.atlas": "Atlas de vida",
   "lvl.item.earlybird": "Madrugador",
-  "lvl.earlybird.when": "Madrugador se abre en el lanzamiento público, durante los primeros 6 meses."
+  "lvl.earlybird.when": "Madrugador se abre en el lanzamiento público, durante los primeros 6 meses.",
+  "imp.sectionResult": "{section}: {added} añadidos, {skipped} omitidos",
+  "imp.noneFound": "No se encontraron elementos válidos en esa importación.",
+  "imp.noneCal": "No se encontraron eventos de calendario.",
+  "imp.noneContacts": "No se encontraron contactos.",
+  "imp.noneBank": "No se encontraron movimientos bancarios.",
+  "imp.docsAdded": "{n} añadidos a Documentos",
+  "imp.lastResult": "Última importación: {summary}"
 }

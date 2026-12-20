@@ -1529,9 +1529,9 @@
   "bank.tipRound": "एक खरीद को पूरा करने से लगभग {money} अलग होगा। केवल अगर आप चाहें।",
   "bank.tipFirst": "जब ठीक लगे, बाकी खर्च से पहले थोड़ा बचत में ले जाएँ।",
   "imp.title": "आयात",
-  "imp.lead": "फ़ाइल छोड़ें, एक चुनें, या LifeHub में साझा करें। वह सही भाग में जाती है।",
-  "imp.pick": "फ़ाइल चुनें",
-  "imp.drop": "फ़ाइल यहाँ छोड़ें",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "इस डिवाइस के संपर्कों से जोड़ें",
   "imp.guideTitle": "निर्यात कैसे करें",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "कथा की मुहर",
   "lvl.item.atlas": "जीवन का नक्शा",
   "lvl.item.earlybird": "जल्दी आने वाला",
-  "lvl.earlybird.when": "जल्दी आने वाला सार्वजनिक लॉन्च पर खुलता है, पहले 6 महीनों के लिए।"
+  "lvl.earlybird.when": "जल्दी आने वाला सार्वजनिक लॉन्च पर खुलता है, पहले 6 महीनों के लिए।",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }

@@ -1529,9 +1529,9 @@
   "bank.tipRound": "Membulatkan satu pembelian akan menyisihkan sekitar {money}. Hanya jika Anda mau.",
   "bank.tipFirst": "Kalau cocok, pindahkan sedikit ke tabungan sebelum sisa pengeluaran.",
   "imp.title": "Impor",
-  "imp.lead": "Letakkan berkas, pilih satu, atau bagikan ke LifeHub. Berkas masuk ke bagian yang sesuai.",
-  "imp.pick": "Pilih berkas",
-  "imp.drop": "Letakkan berkas di sini",
+  "imp.lead": "Drop files, pick them, or share them into LifeHub. They are filed in the matching section.",
+  "imp.pick": "Choose files",
+  "imp.drop": "Drop files here",
   "imp.types": ".ics, .vcf, CSV, OFX, QIF, PDF",
   "imp.contacts": "Tambah dari kontak perangkat ini",
   "imp.guideTitle": "Cara mengekspor",
@@ -1704,5 +1704,12 @@
   "lvl.item.sigil": "Segel legenda",
   "lvl.item.atlas": "Atlas hidup",
   "lvl.item.earlybird": "Si paling awal",
-  "lvl.earlybird.when": "Si paling awal terbuka saat peluncuran publik, selama 6 bulan pertama."
+  "lvl.earlybird.when": "Si paling awal terbuka saat peluncuran publik, selama 6 bulan pertama.",
+  "imp.sectionResult": "{section}: {added} added, {skipped} skipped",
+  "imp.noneFound": "No valid items found in that import.",
+  "imp.noneCal": "No calendar events found.",
+  "imp.noneContacts": "No contacts found.",
+  "imp.noneBank": "No bank transactions found.",
+  "imp.docsAdded": "{n} added to Documents",
+  "imp.lastResult": "Last import: {summary}"
 }
