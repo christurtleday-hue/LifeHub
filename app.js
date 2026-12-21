@@ -526,7 +526,7 @@ function seed(name, regionCode, sample, moneyPrefs) {
     auth: { method: null },
     settings: { theme: 'system', textSize: 'normal', lockMinutes: 5, preferWifi: true, notify: { messages: false, emergency: false }, banners: ['emergency', 'calendar', 'medical', 'banking', 'chat', 'contacts', 'social', 'utilities', 'documents', 'levelup', 'addnew'].map(id => ({ id, hidden: false })) },
     medical: { bloodType: '', organDonor: false, allergies: [], conditions: [], medications: [], appointments: [], family: [], doctor: { name: '', clinic: '', phone: '' }, medicare: { number: '', irn: '', expiry: '' }, notes: '', showOnLock: true },
-    accounts: [], transactions: [], contacts: [], chats: [], platforms: [], notifications: [], posts: [], bills: [], apps: [], groups: [], reports: [], scheduled: [], events: [], jobs: [],
+    accounts: [], transactions: [], contacts: [], chats: [], platforms: [], notifications: [], posts: [], bills: [], apps: [], groups: [], reports: [], scheduled: [], events: [], jobs: [], tasks: [], notes: [],
     cal: { dismissed: [], alerted: [], notices: [], skip: {}, linked: {}, fired: [] },
     loc: { on: false, mode: '', until: null, ids: [] },
     sample: false,
@@ -1180,8 +1180,9 @@ function transfer() {
 }
 async function importTx() {
   const f = await pickFile('.csv,text/csv'); if (!f) return; if (!S.accounts.length) return toast(t("Add an account first"));
-  const rows = parseCSV(await readText(f));
-  const result = pushBankRows(ImportCore.csvMoneyRows(rows, importDateOpts()), { silent: true });
+  const txt = await readText(f);
+  const mapped = ImportCore.parseBankCSV(txt, importDateOpts());
+  const result = pushBankRows(mapped.length ? mapped : ImportCore.csvMoneyRows(parseCSV(txt), importDateOpts()), { silent: true });
   save(); render();
   if (!result.added && !result.skipped) return toast(t('imp.noneBank'));
   toast(t('imp.sectionResult', { section: t('imp.sectionBank'), added: result.added, skipped: result.skipped }));
@@ -1895,11 +1896,40 @@ function changeLogin() {
       else { profileKey = null; const meta = metaOf(activeId); if (meta && meta.lock) { delete meta.lock; writeMeta(meta); } S.auth = { method: nm }; save(); render(); toast(t("Sign-in method updated (demo)")); } });
   });
 }
+function restoreChoiceSheet() {
+  return new Promise(res => {
+    let d = false;
+    const fin = v => { if (d) return; d = true; closeSheet(true); res(v); };
+    openSheet(`<h2>${esc(t('imp.restoreAsk'))}</h2><p class="muted">${esc(t('imp.restoreBody'))}</p>
+      <button class="btn redb full" id="rReplace">${esc(t('imp.restoreReplace'))}</button>
+      <button class="btn primary full" id="rMerge" style="margin-top:8px">${esc(t('imp.restoreMerge'))}</button>
+      <button class="btn full" id="rCancel" style="margin-top:8px">${esc(t("Cancel"))}</button>`,
+      el => { $('#rReplace', el).onclick = () => fin('replace'); $('#rMerge', el).onclick = () => fin('merge'); $('#rCancel', el).onclick = () => fin(''); },
+      () => fin(''));
+  });
+}
+async function applyBackupText(txt) {
+  const checked = ImportCore.validateBackup(txt);
+  if (!checked.ok) { toast(t('imp.restoreInvalid')); return { section: 'backup', added: 0, skipped: 0, empty: true }; }
+  const choice = await restoreChoiceSheet();
+  if (!choice) return { section: 'backup', added: 0, skipped: 0, empty: true, cancelled: true };
+  const auth = S.auth;
+  if (choice === 'merge') {
+    S = ImportCore.mergeBackupData(S, checked.data);
+    S.auth = auth;
+    ensureHub(); save(); render(); toast(t('imp.mergeDone'));
+    return { section: 'backup', added: 1, skipped: 0, empty: false };
+  }
+  const data = checked.data;
+  S = { ...seed(data.profile.name, data.profile.region, false), ...data, auth };
+  ensureHub(); save(); render(); toast(t('imp.restoreDone'));
+  return { section: 'backup', added: 1, skipped: 0, empty: false };
+}
 async function importData() {
   const f = await pickFile('.json,.vcf,.csv,application/json,text/vcard,text/csv'); if (!f) return;
   if (!/\.json$/i.test(f.name)) { const txt = await readText(f); const rows = txt.includes('BEGIN:VCARD') ? parseVCard(txt) : parseCSV(txt).map(r => ({ name: r.name || pick(r, 'name'), phone: pick(r, 'phone', 'mobile', 'tel'), email: pick(r, 'mail') })); return addImported(rows); }
-  try { const j = JSON.parse(await readText(f)); if (!j || !j.profile) throw 0; if (!(await confirmSheet(t("Restore backup?"), t("This replaces your current LifeHub data (your sign-in method stays the same)."), 'Restore', true))) return; const auth = S.auth; S = { ...seed(j.profile.name, j.profile.region, false), ...j, auth }; ensureHub(); save(); render(); toast(t("Backup restored")); }
-  catch (e) { toast(t("That file is not a LifeHub backup")); }
+  try { await applyBackupText(await readText(f)); }
+  catch (e) { toast(t('imp.restoreInvalid')); }
 }
 
 /* ---------- calendar, work schedule, location ---------- */
@@ -2207,6 +2237,8 @@ function ensureHub() {
   if (!Array.isArray(S.medical.appointments)) S.medical.appointments = [];
   if (!Array.isArray(S.events)) S.events = [];
   if (!Array.isArray(S.jobs)) S.jobs = [];
+  if (!Array.isArray(S.tasks)) S.tasks = [];
+  if (!Array.isArray(S.notes)) S.notes = [];
   if (!Array.isArray(S.scheduled)) S.scheduled = [];
   if (!S.cal || typeof S.cal !== 'object') S.cal = {};
   ['dismissed', 'alerted', 'notices', 'fired'].forEach(k => { if (!Array.isArray(S.cal[k])) S.cal[k] = []; });
@@ -3800,7 +3832,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.6';
+const APP_VERSION = '1.8.7';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4982,13 +5014,14 @@ function pushBankRows(rows, opts) {
   return { added: added.length, skipped, empty: !prepared.length, section: 'bank' };
 }
 function emptyImportTally() {
-  return { cal: { added: 0, skipped: 0, empty: 0 }, contacts: { added: 0, skipped: 0, empty: 0 }, bank: { added: 0, skipped: 0, empty: 0 }, docs: { added: 0 }, needAccount: false, files: 0 };
+  return { cal: { added: 0, skipped: 0, empty: 0 }, contacts: { added: 0, skipped: 0, empty: 0 }, bank: { added: 0, skipped: 0, empty: 0 }, tasks: { added: 0, skipped: 0, empty: 0 }, notes: { added: 0, skipped: 0, empty: 0 }, docs: { added: 0 }, backup: { added: 0 }, needAccount: false, files: 0 };
 }
 function addImportTally(tally, result) {
   if (!result) return tally;
   tally.files++;
   if (result.needAccount) tally.needAccount = true;
   if (result.section === 'docs') { tally.docs.added += result.added || 0; return tally; }
+  if (result.section === 'backup') { tally.backup.added += result.added || 0; return tally; }
   const bucket = tally[result.section];
   if (!bucket) return tally;
   bucket.added += result.added || 0;
@@ -4998,15 +5031,29 @@ function addImportTally(tally, result) {
 }
 function importSummaryText(tally) {
   const parts = [];
-  [['cal', 'imp.sectionCal'], ['contacts', 'imp.sectionContacts'], ['bank', 'imp.sectionBank']].forEach(([key, label]) => {
+  [['cal', 'imp.sectionCal'], ['contacts', 'imp.sectionContacts'], ['bank', 'imp.sectionBank'], ['tasks', 'imp.sectionTasks'], ['notes', 'imp.sectionNotes']].forEach(([key, label]) => {
     const row = tally[key];
     if (row.added || row.skipped) parts.push(t('imp.sectionResult', { section: t(label), added: row.added, skipped: row.skipped }));
-    else if (row.empty) parts.push(t(key === 'cal' ? 'imp.noneCal' : key === 'contacts' ? 'imp.noneContacts' : 'imp.noneBank'));
+    else if (row.empty) parts.push(t(key === 'cal' ? 'imp.noneCal' : key === 'contacts' ? 'imp.noneContacts' : key === 'bank' ? 'imp.noneBank' : 'imp.noneTasks'));
   });
   if (tally.docs.added) parts.push(t('imp.docsAdded', { n: tally.docs.added }));
+  if (tally.backup.added) parts.push(t('imp.restoreDone'));
   if (tally.needAccount) parts.push(t('imp.needAccount'));
   if (!parts.length) return t('imp.noneFound');
   return parts.join(' · ');
+}
+function pushNotesFile(name, text) {
+  if (!Array.isArray(S.tasks)) S.tasks = [];
+  if (!Array.isArray(S.notes)) S.notes = [];
+  const parsed = ImportCore.parseNotesFile(name, text);
+  if (parsed.kind === 'tasks') {
+    const { added, skipped } = ImportCore.dedupeTasks(S.tasks, parsed.tasks);
+    added.forEach(row => S.tasks.push({ id: uid(), title: row.title, done: !!row.done, source: 'import' }));
+    return { section: 'tasks', added: added.length, skipped, empty: !parsed.tasks.length };
+  }
+  const { added, skipped } = ImportCore.dedupeNotes(S.notes, parsed.notes);
+  added.forEach(row => S.notes.push({ id: uid(), title: row.title, body: row.body, source: 'import' }));
+  return { section: 'notes', added: added.length, skipped, empty: !parsed.notes.length };
 }
 let lastImportLine = '';
 async function routeImport(file, opts) {
@@ -5030,10 +5077,16 @@ async function routeImport(file, opts) {
     result = pushBankRows(parseOFX(txt), { silent: true });
   } else if (kind === 'qif') {
     result = pushBankRows(parseQIF(txt), { silent: true });
+  } else if (kind === 'backup') {
+    result = await applyBackupText(txt);
+  } else if (kind === 'notes') {
+    result = pushNotesFile(file.name, txt);
   } else {
     let rows = [];
     try { rows = parseCSV(txt); } catch (e) { rows = []; }
-    if (rows.length && ImportCore.looksMoney(rows)) result = pushBankRows(ImportCore.csvMoneyRows(rows, importDateOpts()), { silent: true });
+    const bankRows = ImportCore.parseBankCSV(txt, importDateOpts());
+    if (bankRows.length) result = pushBankRows(bankRows, { silent: true });
+    else if (rows.length && ImportCore.looksMoney(rows)) result = pushBankRows(ImportCore.csvMoneyRows(rows, importDateOpts()), { silent: true });
     else if (rows.length && ImportCore.looksContact(rows)) result = Object.assign({ section: 'contacts' }, addImported(ImportCore.csvContactRows(rows), { silent: true }));
     else {
       const n = await addDocFiles([file], { silent: true });
@@ -5064,12 +5117,34 @@ function looksContact(rows) { return ImportCore.looksContact(rows); }
 function renderImport() {
   const picker = ('contacts' in navigator && 'ContactsManager' in window) ? `<button class="btn full" data-act="pickContacts">${esc(t('imp.contacts'))}</button>` : '';
   const last = lastImportLine ? `<p class="small" id="importLast">${esc(t('imp.lastResult', { summary: lastImportLine }))}</p>` : '';
+  const tasks = S.tasks || [];
+  const notes = S.notes || [];
+  const taskList = tasks.length ? `<div class="list">${tasks.slice(0, 12).map(item => `<button class="li" data-act="toggleTask" data-id="${esc(item.id)}"><span class="grow"><b>${esc(item.title)}</b><span>${esc(item.done ? t('imp.taskDone') : t('imp.sectionTasks'))}</span></span></button>`).join('')}</div>` : '';
+  const noteList = notes.length ? `<div class="list">${notes.slice(0, 8).map(item => `<div class="li"><span class="grow"><b>${esc(item.title)}</b><span>${esc(String(item.body || '').slice(0, 80))}</span></span></div>`).join('')}</div>` : '';
+  const notesBlock = (tasks.length || notes.length)
+    ? `<div class="sec-h" id="importNotes"><h2>${esc(t('imp.notesTitle'))}</h2></div>${taskList}${noteList}`
+    : '';
   const body = `<p class="muted">${esc(t('imp.lead'))}</p><div class="dropzone" id="importDrop"><b>${esc(t('imp.drop'))}</b><span>${esc(t('imp.types'))}</span></div>
     <button class="btn primary full" data-act="importPick">${esc(t('imp.pick'))}</button>
     <button class="btn full" data-act="importPhotos" style="margin-top:8px">${esc(t('imp.sectionDocs'))}</button>
     ${picker ? `<div style="margin-top:8px">${picker}</div>` : ''}
     ${last}
     <p class="small muted">${esc(t('imp.share'))}</p>
+    <div class="sec-h" id="importCsv"><h2>${esc(t('imp.csvTitle'))}</h2></div>
+    <div class="card"><p>${esc(t('imp.csvBody'))}</p></div>
+    <div class="sec-h" id="importBackup"><h2>${esc(t('imp.backupTitle'))}</h2></div>
+    <div class="card"><p>${esc(t('imp.backupBody'))}</p>
+      <button class="btn full" data-act="exportData">${esc(t('imp.backupExport'))}</button>
+      <button class="btn full" data-act="importBackup" style="margin-top:8px">${esc(t('imp.backupRestore'))}</button>
+    </div>
+    <div class="sec-h" id="importSync"><h2>${esc(t('imp.syncTitle'))}</h2></div>
+    <div class="card">
+      <p><b>${esc(t('imp.syncNow'))}</b></p><p>${esc(t('imp.syncNowBody'))}</p>
+      <p><b>${esc(t('imp.syncLater'))}</b></p><p>${esc(t('imp.syncLaterBody'))}</p>
+    </div>
+    <div class="sec-h"><h2>${esc(t('imp.notesTitle'))}</h2></div>
+    <div class="card"><p>${esc(t('imp.notesLead'))}</p></div>
+    ${notesBlock}
     <div class="sec-h"><h2>${esc(t('imp.guideTitle'))}</h2></div>
     <div class="card"><p>${esc(t('imp.guideCal'))}</p><p>${esc(t('imp.guideBank'))}</p><p>${esc(t('imp.guideHealth'))}</p></div>`;
   return { html: screen({ title: t('imp.title'), back: '#/settings', body }), after() {
@@ -5343,8 +5418,10 @@ const A = {
   setPref: el => { const k = el.dataset.k; S.settings[k] = k === 'lockMinutes' ? Number(el.dataset.v) : el.dataset.v; save(); render(); },
   mvBanner: el => { const i = +el.dataset.i, d = +el.dataset.d, b = S.settings.banners; [b[i], b[i + d]] = [b[i + d], b[i]]; save(); render(); },
   hideBanner: el => { const b = S.settings.banners[+el.dataset.i]; b.hidden = !b.hidden; save(); render(); },
-  exportData: () => { const { auth, ...rest } = S; download(`lifehub-backup-${todayISO()}.json`, JSON.stringify(rest, null, 2)); toast(t("Backup downloaded")); },
+  exportData: () => { download(`lifehub-backup-${todayISO()}.json`, JSON.stringify(ImportCore.packBackup(S, { appVersion: APP_VERSION, exportedAt: new Date().toISOString() }), null, 2)); toast(t("Backup downloaded")); },
   importData,
+  importBackup: async () => { const f = await pickFile('.json,application/json'); if (!f) return; try { await applyBackupText(await readText(f)); } catch (e) { toast(t('imp.restoreInvalid')); } },
+  toggleTask: el => { const item = (S.tasks || []).find(x => x.id === el.dataset.id); if (!item) return; item.done = !item.done; save(); render(); },
   loadSample: async () => { if (!(await confirmSheet(t("Load sample data?"), t("This replaces your current data with demo data."), 'Replace', true))) return; const auth = S.auth, settings = S.settings, cur = homeCurrency(), loc = homeLocale(); S = seed(S.profile.name, S.profile.region, true, { currency: cur, locale: loc }); S.auth = auth; S.settings = settings; ensureHub(); save(); render(); toast(t("Sample data loaded")); },
   addEvent: () => editManual(null), openEvent: el => openEvent(el.dataset.id),
   calView: el => { setCalView(el.dataset.v); render(); }, calNav, calDay: el => { calCursor = el.dataset.d; render(); editManual(null, { date: el.dataset.d }); },
@@ -5352,7 +5429,7 @@ const A = {
   toggleClocks: () => { clocksOpen = !clocksOpen; render(); },
   openClocks: () => { clocksOpen = true; if ((location.hash || '') !== '#/home') location.hash = '#/home'; else render(); },
   addClock, removeClock: el => { ensureExtras(); S.clocks = (S.clocks || []).filter(z => z !== el.dataset.z); save(); render(); },
-  importPick: async () => { const files = await pickFiles('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.rtf,text/calendar,text/vcard,text/csv'); if (files && files.length) await routeImportFiles(files); },
+  importPick: async () => { const files = await pickFiles('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.md,.markdown,.json,.rtf,text/calendar,text/vcard,text/csv,application/json'); if (files && files.length) await routeImportFiles(files); },
   importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) await routeImportFiles(files); },
   exportFeedback, checkIn: () => { if (!navigator.geolocation) { toast(t('lvl.none')); return; } navigator.geolocation.getCurrentPosition(pos => revealPlaces(pos.coords.latitude, pos.coords.longitude, 'check'), () => toast(t('lvl.none')), { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); },
   placeCheck: el => {

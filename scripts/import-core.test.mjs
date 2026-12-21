@@ -223,4 +223,172 @@ assert.equal(core.normalizePhone('+61 400 111 222'), '61400111222');
 assert.equal(core.moneyKey(-42.5), '-42.50');
 assert.equal(core.moneyKey(-42.501), '-42.50');
 
+/* ---------- 1.8.7 CSV auto-mapping ---------- */
+assert.equal(core.parseMoneyAmount('-$54.10'), -54.1);
+assert.equal(core.parseMoneyAmount('$1,234.56'), 1234.56);
+assert.equal(core.parseMoneyAmount('(80.00)'), -80);
+assert.equal(core.parseMoneyAmount('54.10 DR'), -54.1);
+assert.equal(core.parseMoneyAmount('1.200,50'), 1200.5);
+assert.equal(core.parseMoneyAmount(''), NaN);
+
+const westpac = [
+  'Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance',
+  '123-456,20/12/2026,WOOLWORTHS,54.10,,1200.00',
+  '123-456,21/12/2026,SALARY,,2500.00,3700.00'
+].join('\n');
+const westpacRows = core.parseBankCSV(westpac, { dayFirst: true, fallbackDate: '2026-01-01' });
+assert.equal(westpacRows.length, 2);
+assert.equal(westpacRows[0].date, '2026-12-20');
+assert.equal(westpacRows[0].desc, 'WOOLWORTHS');
+assert.equal(westpacRows[0].amount, -54.1);
+assert.equal(westpacRows[1].amount, 2500);
+assert.equal(westpacRows[1].desc, 'SALARY');
+
+const nab = [
+  'Account details for 12-345-6789',
+  '',
+  'Date,Amount,Account Number,,Transaction Type,Transaction Details,Balance,Category,Merchant Name',
+  '20/12/2026,-12.50,123456,,WDL,POS PURCHASE,100.00,Food,Corner Cafe',
+  '2026-12-19,2950.00,123456,,SAL,SALARY,3112.50,Income,'
+].join('\n');
+const nabRows = core.parseBankCSV(nab, { dayFirst: true, fallbackDate: '2026-01-01' });
+assert.equal(nabRows.length, 2);
+assert.equal(nabRows[0].date, '2026-12-20');
+assert.equal(nabRows[0].amount, -12.5);
+assert.equal(nabRows[0].desc, 'Corner Cafe');
+assert.equal(nabRows[1].date, '2026-12-19');
+assert.equal(nabRows[1].amount, 2950);
+assert.equal(nabRows[1].desc, 'SALARY');
+
+const commbank = [
+  '20/12/2026,-45.00,"WOOLWORTHS LAUNCESTON",1234.56',
+  '21/12/2026,2500.00,"SALARY",3734.56'
+].join('\n');
+const cbaRows = core.parseBankCSV(commbank, { dayFirst: true, fallbackDate: '2026-01-01' });
+assert.equal(cbaRows.length, 2);
+assert.equal(cbaRows[0].date, '2026-12-20');
+assert.equal(cbaRows[0].amount, -45);
+assert.equal(cbaRows[0].desc, 'WOOLWORTHS LAUNCESTON');
+assert.equal(cbaRows[1].amount, 2500);
+
+const chase = [
+  'Transaction Date,Post Date,Description,Category,Type,Amount,Memo',
+  '12/20/2026,12/21/2026,Coffee Shop,Food,Sale,-4.50,'
+].join('\n');
+const chaseRows = core.parseBankCSV(chase, { dayFirst: false, fallbackDate: '2026-01-01' });
+assert.equal(chaseRows.length, 1);
+assert.equal(chaseRows[0].date, '2026-12-20');
+assert.equal(chaseRows[0].desc, 'Coffee Shop');
+assert.equal(chaseRows[0].amount, -4.5);
+
+const intlSemi = [
+  'Date;Description;Amount',
+  '20/12/2026;Baker;-3,40'
+].join('\n');
+const intlRows = core.parseBankCSV(intlSemi, { dayFirst: true, fallbackDate: '2026-01-01' });
+assert.equal(intlRows.length, 1);
+assert.equal(intlRows[0].amount, -3.4);
+assert.equal(intlRows[0].desc, 'Baker');
+
+const mappedExisting = core.csvMoneyRows(core.parseCSV(csvMoney), { dayFirst: true, fallbackDate: '2026-01-01' });
+assert.equal(mappedExisting[0].amount, -54.1);
+assert.equal(mappedExisting[1].date, '2026-12-20');
+
+const reimport = core.dedupeTransactions(
+  [{ accountId: 'acc1', date: '2026-12-20', amount: -54.1, desc: 'WOOLWORTHS' }],
+  westpacRows,
+  'acc1'
+);
+assert.equal(reimport.added.length, 1);
+assert.equal(reimport.skipped, 1);
+assert.equal(reimport.added[0].desc, 'SALARY');
+
+assert.equal(core.looksBankCSV(westpac), true);
+assert.equal(core.looksBankCSV(commbank), true);
+assert.equal(core.looksBankCSV('Name,Phone\nAda,0400'), false);
+
+/* ---------- 1.8.7 tasks & notes ---------- */
+const checklist = [
+  '# Weekend',
+  '- [ ] Buy milk',
+  '- [x] Pay rent',
+  '* Call mum',
+  '1. Book dentist'
+].join('\n');
+const parsedList = core.parseNotesFile('weekend.md', checklist);
+assert.equal(parsedList.kind, 'tasks');
+assert.equal(parsedList.tasks.length, 4);
+assert.equal(parsedList.tasks[0].title, 'Buy milk');
+assert.equal(parsedList.tasks[0].done, false);
+assert.equal(parsedList.tasks[1].title, 'Pay rent');
+assert.equal(parsedList.tasks[1].done, true);
+assert.equal(parsedList.notes.length, 0);
+
+const plain = core.parseNotesFile('ideas.txt', 'Remember the passport.\nAnd the charger.');
+assert.equal(plain.kind, 'notes');
+assert.equal(plain.notes.length, 1);
+assert.equal(plain.notes[0].title, 'ideas');
+assert.equal(plain.notes[0].body.includes('passport'), true);
+assert.equal(plain.tasks.length, 0);
+
+const taskDedup = core.dedupeTasks(
+  [{ title: 'Buy milk', done: false }],
+  [{ title: '  buy   milk ', done: true }, { title: 'Call mum', done: false }, { title: 'Call mum', done: false }]
+);
+assert.equal(taskDedup.added.length, 1);
+assert.equal(taskDedup.skipped, 2);
+assert.equal(taskDedup.added[0].title, 'Call mum');
+
+const noteDedup = core.dedupeNotes(
+  [{ title: 'ideas', body: 'Remember the passport.\nAnd the charger.' }],
+  [{ title: 'Ideas', body: 'Remember the passport.\nAnd the charger.' }, { title: 'Other', body: 'New note' }]
+);
+assert.equal(noteDedup.added.length, 1);
+assert.equal(noteDedup.skipped, 1);
+assert.equal(noteDedup.added[0].title, 'Other');
+
+assert.equal(core.importKind('weekend.md', checklist), 'notes');
+assert.equal(core.importKind('todo.txt', checklist), 'notes');
+assert.equal(core.importKind('bank.txt', westpac), 'csv');
+assert.equal(core.importKind('export.csv', westpac), 'csv');
+
+/* ---------- 1.8.7 backup / restore ---------- */
+const packed = core.packBackup({
+  profile: { name: 'Chris' },
+  auth: { method: 'pin' },
+  tasks: [{ id: 't1', title: 'Buy milk' }],
+  notes: [{ id: 'n1', title: 'ideas', body: 'Hi' }]
+}, { appVersion: '1.8.7', exportedAt: '2026-12-21T00:00:00.000Z' });
+assert.equal(packed.format, 'lifehub-backup');
+assert.equal(packed.version, 1);
+assert.equal(packed.appVersion, '1.8.7');
+assert.equal(packed.data.auth, undefined);
+assert.equal(packed.data.profile.name, 'Chris');
+
+const valid = core.validateBackup(JSON.stringify(packed));
+assert.equal(valid.ok, true);
+assert.equal(valid.data.profile.name, 'Chris');
+assert.equal(valid.versioned, true);
+
+const legacy = core.validateBackup(JSON.stringify({ profile: { name: 'Ada' }, contacts: [] }));
+assert.equal(legacy.ok, true);
+assert.equal(legacy.versioned, false);
+assert.equal(legacy.data.profile.name, 'Ada');
+
+assert.equal(core.validateBackup('not json').ok, false);
+assert.equal(core.validateBackup(JSON.stringify({ hello: true })).ok, false);
+assert.equal(core.validateBackup(JSON.stringify({ format: 'lifehub-backup', version: 99, data: { profile: { name: 'X' } } })).ok, false);
+assert.equal(core.validateBackup(JSON.stringify({ format: 'other-app', version: 1, data: { profile: { name: 'X' } } })).ok, false);
+
+const merged = core.mergeBackupData(
+  { profile: { name: 'Chris' }, contacts: [{ id: 'c1', name: 'Ada' }], tasks: [{ id: 't1', title: 'Buy milk' }], transactions: [{ id: 'x1', date: '2026-12-20', amount: -1, desc: 'A', accountId: 'a1' }] },
+  { profile: { name: 'Other' }, contacts: [{ id: 'c1', name: 'Ada' }, { id: 'c2', name: 'Grace' }], tasks: [{ id: 't2', title: 'Call mum' }], transactions: [{ id: 'x1', date: '2026-12-20', amount: -1, desc: 'A', accountId: 'a1' }, { id: 'x2', date: '2026-12-21', amount: 2, desc: 'B', accountId: 'a1' }] }
+);
+assert.equal(merged.profile.name, 'Chris');
+assert.equal(merged.contacts.length, 2);
+assert.equal(merged.tasks.length, 2);
+assert.equal(merged.transactions.length, 2);
+
+assert.equal(core.importKind('lifehub-backup.json', JSON.stringify(packed)), 'backup');
+
 console.log('import-core tests passed');
