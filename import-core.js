@@ -132,20 +132,44 @@
     }).filter(r => isFinite(r.amount) && r.date);
   }
 
-  function parseCSV(text) {
+  function countUnquoted(line, delim) {
+    let n = 0, q = false;
+    const s = String(line || '');
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '"') { if (q && s[i + 1] === '"') i++; else q = !q; }
+      else if (!q && c === delim) n++;
+    }
+    return n;
+  }
+  function detectDelimiter(text) {
+    const line = String(text || '').split(/\r?\n/).find(l => String(l).trim()) || '';
+    const comma = countUnquoted(line, ',');
+    const semi = countUnquoted(line, ';');
+    const tab = countUnquoted(line, '\t');
+    if (tab > comma && tab > semi) return '\t';
+    if (semi > comma) return ';';
+    return ',';
+  }
+  function parseTable(text, delim) {
     const rows = []; let row = [], f = '', q = false;
     const t = String(text || '');
+    const d = delim || detectDelimiter(t);
     for (let i = 0; i < t.length; i++) {
       const c = t[i];
       if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
       else if (c === '"') q = true;
-      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === d) { row.push(f); f = ''; }
       else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
       else f += c;
     }
     if (f || row.length) { row.push(f); rows.push(row); }
+    return rows.map(r => r.map(x => String(x || '').trim())).filter(r => r.some(x => x));
+  }
+  function parseCSV(text) {
+    const rows = parseTable(text);
     const hdr = (rows.shift() || []).map(h => h.trim().toLowerCase().replace(/^\ufeff/, ''));
-    return rows.filter(r => r.some(x => String(x).trim())).map(r => Object.fromEntries(hdr.map((h, i) => [h, (r[i] || '').trim()])));
+    return rows.map(r => Object.fromEntries(hdr.map((h, i) => [h, (r[i] || '').trim()])));
   }
 
   function pick(o, ...keys) {
@@ -157,12 +181,131 @@
   function looksMoney(rows) { return Object.keys((rows && rows[0]) || {}).some(k => /amount|debit|credit|value/i.test(k)); }
   function looksContact(rows) { return Object.keys((rows && rows[0]) || {}).some(k => /phone|email|name|tel/i.test(k)); }
 
+  function parseMoneyAmount(raw) {
+    let s = String(raw == null ? '' : raw).trim();
+    if (!s) return NaN;
+    let neg = false;
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
+    if (/[-−]/.test(s) || /\bdr\b/i.test(s) || /dr$/i.test(s)) neg = true;
+    if (/\bcr\b/i.test(s) || /(?:^|[^a-z])cr$/i.test(s)) neg = false;
+    s = s.replace(/[^0-9,.\-]/g, '');
+    if (!s || s === '-' || s === '.' || s === ',') return NaN;
+    if (s.includes(',') && s.includes('.')) {
+      if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+      else s = s.replace(/,/g, '');
+    } else if (s.includes(',') && !s.includes('.')) {
+      const parts = s.split(',');
+      if (parts.length === 2 && parts[1].length > 0 && parts[1].length <= 2) s = parts[0] + '.' + parts[1];
+      else s = s.replace(/,/g, '');
+    }
+    const n = parseFloat(s);
+    if (!Number.isFinite(n)) return NaN;
+    return neg ? -Math.abs(n) : n;
+  }
+
+  const DATE_HEADERS = ['date', 'transaction date', 'trans date', 'posted date', 'posting date', 'post date', 'value date', 'processed date', 'booking date'];
+  const DESC_HEADERS = ['description', 'narrative', 'details', 'transaction details', 'memo', 'payee', 'particulars', 'reference', 'transaction description'];
+  const MERCHANT_HEADERS = ['merchant name', 'merchant', 'name'];
+  const AMOUNT_HEADERS = ['amount', 'transaction amount', 'amt', 'value'];
+  const DEBIT_HEADERS = ['debit', 'debit amount', 'withdrawal', 'withdrawals', 'money out', 'spent'];
+  const CREDIT_HEADERS = ['credit', 'credit amount', 'deposit', 'deposits', 'money in', 'received'];
+
+  function normHeader(h) {
+    return String(h || '').trim().toLowerCase().replace(/^\ufeff/, '').replace(/[_/]+/g, ' ').replace(/\s+/g, ' ');
+  }
+  function findHeaderIndex(headers, keys) {
+    const list = (headers || []).map(normHeader);
+    for (const key of keys) {
+      const exact = list.findIndex(h => h === key);
+      if (exact >= 0) return exact;
+    }
+    for (const key of keys) {
+      const partial = list.findIndex(h => h && h.includes(key));
+      if (partial >= 0) return partial;
+    }
+    return -1;
+  }
+  function mapBankHeaders(headers) {
+    const date = findHeaderIndex(headers, DATE_HEADERS);
+    const debit = findHeaderIndex(headers, DEBIT_HEADERS);
+    const credit = findHeaderIndex(headers, CREDIT_HEADERS);
+    let amount = findHeaderIndex(headers, AMOUNT_HEADERS);
+    if (amount >= 0 && (amount === debit || amount === credit)) amount = -1;
+    if (amount >= 0) {
+      const label = normHeader((headers || [])[amount]);
+      if (/\b(debit|credit|balance)\b/.test(label)) amount = -1;
+    }
+    const merchant = findHeaderIndex(headers, MERCHANT_HEADERS);
+    const desc = findHeaderIndex(headers, DESC_HEADERS);
+    return { date, amount, debit, credit, merchant, desc };
+  }
+  function headerLooksBank(headers) {
+    const map = mapBankHeaders(headers);
+    return map.date >= 0 && (map.amount >= 0 || map.debit >= 0 || map.credit >= 0);
+  }
+  function cellAmount(row, map) {
+    if (map.amount >= 0) return parseMoneyAmount(row[map.amount]);
+    const debit = map.debit >= 0 ? parseMoneyAmount(row[map.debit]) : NaN;
+    const credit = map.credit >= 0 ? parseMoneyAmount(row[map.credit]) : NaN;
+    const d = Number.isFinite(debit) ? Math.abs(debit) : 0;
+    const c = Number.isFinite(credit) ? Math.abs(credit) : 0;
+    if (!d && !c) return NaN;
+    return c - d;
+  }
+  function cellDesc(row, map) {
+    const merchant = map.merchant >= 0 ? String(row[map.merchant] || '').trim() : '';
+    const desc = map.desc >= 0 ? String(row[map.desc] || '').trim() : '';
+    return merchant || desc || 'Imported';
+  }
+  function headerlessMap(row, opts) {
+    if (!row || row.length < 2) return null;
+    if (!parseImportDate(row[0], opts)) return null;
+    if (Number.isFinite(parseMoneyAmount(row[1]))) return { date: 0, amount: 1, debit: -1, credit: -1, merchant: -1, desc: row.length > 2 ? 2 : -1 };
+    if (row.length > 2 && Number.isFinite(parseMoneyAmount(row[2]))) return { date: 0, amount: 2, debit: -1, credit: -1, merchant: -1, desc: 1 };
+    return null;
+  }
+  function rowsFromMapped(table, start, map, opts) {
+    const options = opts || {};
+    const out = [];
+    for (let i = start; i < table.length; i++) {
+      const row = table[i];
+      const amount = cellAmount(row, map);
+      if (!Number.isFinite(amount)) continue;
+      const date = parseImportDate(row[map.date], options) || options.fallbackDate || '';
+      if (!date) continue;
+      out.push({ date, desc: cellDesc(row, map), amount });
+    }
+    return out;
+  }
+  function parseBankCSV(text, opts) {
+    const options = opts || {};
+    const table = parseTable(text);
+    if (!table.length) return [];
+    const scan = Math.min(table.length, 25);
+    for (let i = 0; i < scan; i++) {
+      if (headerLooksBank(table[i])) return rowsFromMapped(table, i + 1, mapBankHeaders(table[i]), options);
+    }
+    const map = headerlessMap(table[0], options);
+    if (map) return rowsFromMapped(table, 0, map, options);
+    return [];
+  }
+  function looksBankCSV(text) {
+    return parseBankCSV(text, { dayFirst: true, fallbackDate: '2026-01-01' }).length > 0;
+  }
+
   function csvMoneyRows(rows, opts) {
     const options = opts || {};
     return (rows || []).map(r => {
-      const amount = parseFloat(String(pick(r, 'amount', 'value', 'debit', 'credit')).replace(/[^\d.-]/g, ''));
-      const date = parseImportDate(pick(r, 'date'), options) || options.fallbackDate || '';
-      return { amount, desc: pick(r, 'desc', 'narrative', 'detail', 'payee', 'name') || 'Imported', date };
+      const headers = Object.keys(r || {});
+      const values = headers.map(h => r[h]);
+      const map = mapBankHeaders(headers);
+      let amount = NaN;
+      if (map.amount >= 0 || map.debit >= 0 || map.credit >= 0) amount = cellAmount(values, map);
+      else amount = parseMoneyAmount(pick(r, 'amount', 'value', 'debit', 'credit'));
+      const dateRaw = map.date >= 0 ? values[map.date] : pick(r, 'date');
+      const date = parseImportDate(dateRaw, options) || options.fallbackDate || '';
+      const desc = (map.merchant >= 0 || map.desc >= 0) ? cellDesc(values, map) : (pick(r, 'desc', 'narrative', 'detail', 'payee', 'merchant', 'name') || 'Imported');
+      return { amount, desc, date };
     }).filter(r => isFinite(r.amount));
   }
   function csvContactRows(rows) {
@@ -173,6 +316,104 @@
     }));
   }
 
+  function titleFromName(name) {
+    const base = String(name || '').split(/[\\/]/).pop() || 'Note';
+    return base.replace(/\.[^.]+$/, '') || 'Note';
+  }
+  function looksChecklist(text) {
+    const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !/^#{1,6}\s/.test(l));
+    if (!lines.length) return false;
+    const items = lines.filter(l => /^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?.+/.test(l));
+    return items.length >= Math.max(1, Math.ceil(lines.length * 0.6));
+  }
+  function parseNotesFile(name, text) {
+    const body = String(text || '');
+    if (looksChecklist(body)) {
+      const tasks = [];
+      body.split(/\r?\n/).forEach(line => {
+        const t = line.trim();
+        if (!t || /^#{1,6}\s/.test(t)) return;
+        const m = t.match(/^(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.+)$/);
+        if (m) tasks.push({ title: m[2].trim(), done: String(m[1] || '').toLowerCase() === 'x' });
+      });
+      return { kind: 'tasks', tasks, notes: [] };
+    }
+    const trimmed = body.trim();
+    if (!trimmed) return { kind: 'notes', tasks: [], notes: [] };
+    return { kind: 'notes', tasks: [], notes: [{ title: titleFromName(name), body: trimmed }] };
+  }
+  function looksNotesFile(name, text) {
+    const n = String(name || '').toLowerCase();
+    if (n.endsWith('.md') || n.endsWith('.markdown')) return true;
+    if (n.endsWith('.txt') && !looksBankCSV(text)) {
+      const rows = parseCSV(text);
+      if (rows.length && (looksMoney(rows) || looksContact(rows))) return false;
+      return true;
+    }
+    return false;
+  }
+
+  const BACKUP_FORMAT = 'lifehub-backup';
+  const BACKUP_VERSION = 1;
+  function packBackup(state, meta) {
+    const data = Object.assign({}, state || {});
+    delete data.auth;
+    return {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      appVersion: (meta && meta.appVersion) || '',
+      exportedAt: (meta && meta.exportedAt) || new Date().toISOString(),
+      data
+    };
+  }
+  function validateBackup(input) {
+    let obj = input;
+    if (typeof input === 'string') {
+      try { obj = JSON.parse(input); } catch (e) { return { ok: false, error: 'invalid' }; }
+    }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'invalid' };
+    if (obj.format === BACKUP_FORMAT) {
+      const ver = Number(obj.version);
+      if (!Number.isFinite(ver) || ver < 1) return { ok: false, error: 'version' };
+      if (ver > BACKUP_VERSION) return { ok: false, error: 'unsupported' };
+      if (!obj.data || typeof obj.data !== 'object' || !obj.data.profile) return { ok: false, error: 'invalid' };
+      return { ok: true, versioned: true, version: ver, data: obj.data };
+    }
+    if (obj.format) return { ok: false, error: 'invalid' };
+    if (obj.profile) return { ok: true, versioned: false, version: 0, data: obj };
+    return { ok: false, error: 'invalid' };
+  }
+  function mergeRowsById(existing, incoming) {
+    const left = Array.isArray(existing) ? existing.slice() : [];
+    const seen = new Set(left.map(row => row && row.id).filter(Boolean));
+    for (const row of (Array.isArray(incoming) ? incoming : [])) {
+      if (row && row.id) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+      } else if (left.some(item => JSON.stringify(item) === JSON.stringify(row))) continue;
+      left.push(row);
+    }
+    return left;
+  }
+  function mergeBackupData(current, incoming) {
+    const out = Object.assign({}, current || {});
+    const src = incoming || {};
+    Object.keys(src).forEach(key => {
+      if (key === 'auth' || key === 'profile') return;
+      if (Array.isArray(src[key])) out[key] = mergeRowsById(out[key], src[key]);
+      else if (src[key] && typeof src[key] === 'object') {
+        const nested = Object.assign({}, (out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) ? out[key] : {});
+        Object.keys(src[key]).forEach(nk => {
+          if (Array.isArray(src[key][nk])) nested[nk] = mergeRowsById(nested[nk], src[key][nk]);
+          else if (nested[nk] == null) nested[nk] = src[key][nk];
+        });
+        out[key] = nested;
+      } else if (out[key] == null) out[key] = src[key];
+    });
+    if (!out.profile && src.profile) out.profile = src.profile;
+    return out;
+  }
+
   function importKind(name, text) {
     const n = String(name || '').toLowerCase();
     const txt = String(text || '');
@@ -181,7 +422,18 @@
     if (n.endsWith('.vcf') || /BEGIN:VCARD/i.test(txt)) return 'vcf';
     if (n.endsWith('.ofx') || n.endsWith('.qfx') || /<OFX>/i.test(txt)) return 'ofx';
     if (n.endsWith('.qif') || txt.includes('\n^') || txt.trim().startsWith('!Type')) return 'qif';
-    if (n.endsWith('.csv') || n.endsWith('.txt')) return 'csv';
+    if (n.endsWith('.json') || /^\s*\{/.test(txt)) {
+      const checked = validateBackup(txt);
+      if (checked.ok) return 'backup';
+    }
+    if (looksBankCSV(txt)) return 'csv';
+    if (n.endsWith('.csv')) return 'csv';
+    if (looksNotesFile(n, txt) || n.endsWith('.md') || n.endsWith('.markdown')) return 'notes';
+    if (n.endsWith('.txt')) {
+      const rows = parseCSV(txt);
+      if (rows.length && (looksMoney(rows) || looksContact(rows))) return 'csv';
+      return 'notes';
+    }
     return 'doc';
   }
 
@@ -248,11 +500,41 @@
     }
     return { added, skipped };
   }
+  function taskKey(task) { return normalizeText(task && (task.title || task.text)); }
+  function noteKey(note) { return normalizeText(note && note.title) + '|' + normalizeText(note && note.body); }
+  function dedupeTasks(existing, incoming) {
+    const seen = new Set((existing || []).map(taskKey).filter(Boolean));
+    const added = [];
+    let skipped = 0;
+    for (const row of incoming || []) {
+      const key = taskKey(row);
+      if (!key || seen.has(key)) { skipped++; continue; }
+      seen.add(key);
+      added.push(row);
+    }
+    return { added, skipped };
+  }
+  function dedupeNotes(existing, incoming) {
+    const seen = new Set((existing || []).map(noteKey));
+    const added = [];
+    let skipped = 0;
+    for (const row of incoming || []) {
+      if (!row || !(row.title || row.body)) { skipped++; continue; }
+      const key = noteKey(row);
+      if (seen.has(key)) { skipped++; continue; }
+      seen.add(key);
+      added.push(row);
+    }
+    return { added, skipped };
+  }
 
   return {
     normalizeText, normalizePhone, normalizeEmail, moneyKey, dayFirstFromLocale,
     parseQifDate, parseImportDate, parseICS, parseVCard, parseOFX, parseQIF, parseCSV,
+    parseMoneyAmount, parseBankCSV, looksBankCSV,
     pick, looksMoney, looksContact, csvMoneyRows, csvContactRows, importKind,
-    eventKey, txKey, phonesMatch, sameContact, dedupeEvents, dedupeTransactions, dedupeContacts
+    parseNotesFile, looksChecklist, packBackup, validateBackup, mergeBackupData,
+    eventKey, txKey, phonesMatch, sameContact, dedupeEvents, dedupeTransactions, dedupeContacts,
+    dedupeTasks, dedupeNotes, BACKUP_FORMAT, BACKUP_VERSION
   };
 });

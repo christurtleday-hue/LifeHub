@@ -31,9 +31,10 @@ The app is served at `https://lifehubapp.app/`. Paths in the app, manifest and s
 ## Import formats
 - Contacts: `.vcf` (vCard, including `BDAY`), `.csv` (Google/Outlook exports: name, phone, email), `.json` array; Contact Picker API on Android Chrome. Birthday and a demo "LifeHub Premium" flag are on each contact.
 - Bills: `.csv`/`.json` with `provider, category, amount, due, type` (owed or credit). Due dates show on the calendar.
-- Bank transactions: `.csv` with `date, description, amount`
+- Bank transactions: `.csv` / `.txt` with auto-mapped Date, Description or Merchant, and Amount or Debit/Credit columns (DD/MM/YYYY and YYYY-MM-DD). Re-import skips duplicates. OFX and QIF also work.
+- Tasks and notes: `.txt` / `.md` checklists and plain note files, with duplicate skipping
 - Calendar: `.ics`, plus roster text or CSV such as `Mon 7:00-15:30` or `2026-11-02,09:00,17:30,Office`
-- Full backup: Settings > Export / Import (JSON)
+- Full backup: versioned JSON export and validated restore (replace or merge) from Import Hub or Settings
 
 ## Demo-only parts
 Bank linking, balances, transfers and tap-to-pay (incl. the $0.01 fee) are simulated. Scheduled payments are calendar reminders only. Chat replies and calls are simulated. Social counts and feeds are samples. Google, Outlook and Apple calendar linking is a demo (sample events, no real account). Google/Apple sign-in is simulated. Shared contact locations on the Premium location screen are simulated pins. Labels in the app make all of this clear. Level Up test mode has a separate, optional Friends panel: sharing is off until you turn it on, and accepted friends then see an approximate location only while that screen is open.
