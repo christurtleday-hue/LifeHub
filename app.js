@@ -9,6 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const Time = window.LifeHubTime;
 const ImportCore = window.LifeHubImportCore;
+const Billing = window.LifeHubBillingCore;
 function homeZone() {
   const z = S && S.profile && S.profile.homeZone;
   if (z && Time.validZone(z)) return z;
@@ -417,10 +418,8 @@ function premiumPrice() {
   if (store && typeof store.amount === 'number' && store.currency) {
     return { amount: store.amount, currency: store.currency, period: store.period || 'month', source: store.source || 'store', label: money(store.amount, store.currency) + '/' + (store.period || 'month') };
   }
-  const cur = homeCurrency();
-  let name = cur;
-  try { name = new Intl.DisplayNames(homeLocale(), { type: 'currency' }).of(cur) || cur; } catch (e) {}
-  return { amount: null, currency: cur, period: 'month', source: 'placeholder', label: t('plan.priceIn', { name }) };
+  const amount = Billing && Billing.CATALOG.lifehub_premium_monthly ? Billing.CATALOG.lifehub_premium_monthly.priceUsd : 0.99;
+  return { amount, currency: 'USD', period: 'month', source: 'baseline', label: t('plan.priceMonth', { price: money(amount, 'USD') }) };
 }
 function currencyChoices() {
   const set = new Set(CURRENCY_CHOICES);
@@ -530,6 +529,7 @@ function seed(name, regionCode, sample, moneyPrefs) {
     cal: { dismissed: [], alerted: [], notices: [], skip: {}, linked: {}, fired: [] },
     loc: { on: false, mode: '', until: null, ids: [] },
     sample: false,
+    wallet: { balance: 0, ledger: [] },
   };
   if (!sample) return st;
   const who = demoPersona();
@@ -1357,16 +1357,94 @@ async function pickContacts() {
 }
 
 /* ---------- plans: Free vs Premium ---------- */
-/* Premium price is filled by a store later (Play Billing, Digital Goods API, or Microsoft Store) via S.plan.storePrice = { amount, currency, period, source }. */
+/* Premium price uses a live store amount when Digital Goods API is available, otherwise the $0.99 USD baseline. */
 const receiptKey = () => pkey('receipt');
+const billingState = { probed: false, probing: false, rail: { mode: 'preview', live: false, method: null, service: null }, details: {} };
 const ACCENTS = { blue: ['Blue', '#2557d6', false], ocean: ['Ocean', '#0e7490', true], emerald: ['Emerald', '#047857', true], sunset: ['Sunset', '#c2410c', true], grape: ['Grape', '#7c3aed', true], rose: ['Rose', '#be185d', true] };
 const SKINS = { midnight: t("Midnight (OLED)"), forest: t("Tassie Forest") };
+function ensureWallet() {
+  if (!S) return;
+  S.wallet = Billing ? Billing.normalizeWallet(S.wallet) : (S.wallet && typeof S.wallet === 'object' ? S.wallet : { balance: 0, ledger: [] });
+}
 function ensurePlan() {
   if (!S) return;
   if (!S.plan) S.plan = { tier: 'free' };
+  ensureWallet();
   const p = S.plan;
   if (p.tier === 'premium' && p.status === 'cancelled' && p.renews && Date.now() > p.renews) { S.plan = { tier: 'free', lapsed: Date.now() }; save(); if (typeof refreshTimer !== 'undefined') scheduleRefresh(); }
-  else if (p.tier === 'premium' && p.status === 'active' && p.renews && Date.now() > p.renews) { p.renews += 30 * 86400000; save(); } // demo auto-renew
+  else if (p.tier === 'premium' && p.status === 'active' && p.renews && Date.now() > p.renews) { p.renews += 30 * 86400000; save(); } // preview auto-renew
+}
+function creditBalance() {
+  ensureWallet();
+  return (S.wallet && S.wallet.balance) || 0;
+}
+function packPriceLabel(pack) {
+  const live = billingState.details[pack.id];
+  if (live && live.currency && live.value != null) return money(Number(live.value), live.currency);
+  return money(pack.priceUsd, 'USD');
+}
+function applyStoreDetails(details) {
+  (details || []).forEach(item => {
+    if (!item || !item.itemId || !item.price) return;
+    billingState.details[item.itemId] = { currency: item.price.currency, value: item.price.value, title: item.title || '' };
+    if (item.itemId === (Billing && Billing.PREMIUM_SKU) && S && S.plan) {
+      S.plan.storePrice = { amount: Number(item.price.value), currency: item.price.currency, period: 'month', source: 'store' };
+    }
+  });
+}
+async function probeBilling() {
+  if (!Billing || billingState.probing) return billingState.rail;
+  billingState.probing = true;
+  try {
+    const rail = await Billing.detectBillingRail(window);
+    billingState.rail = rail;
+    if (rail.live && rail.service && typeof rail.service.getDetails === 'function') {
+      const ids = [Billing.PREMIUM_SKU].concat(Billing.CREDIT_PACKS.map(p => p.id));
+      try { applyStoreDetails(await rail.service.getDetails(ids)); } catch (e) {}
+    }
+  } catch (e) {
+    billingState.rail = { mode: 'preview', live: false, method: null, service: null };
+  }
+  billingState.probed = true;
+  billingState.probing = false;
+  return billingState.rail;
+}
+function billingBanner() {
+  const live = billingState.rail && billingState.rail.live;
+  const text = live ? t('plan.railLive') : t('plan.railPreview');
+  return `<div class="notice ${live ? 'blue' : ''}">${ic('alert', 18)}<div>${esc(text)}</div></div>`;
+}
+async function storePurchase(sku, fallback) {
+  const rail = billingState.rail && billingState.rail.live ? billingState.rail : await probeBilling();
+  if (!rail.live || typeof PaymentRequest !== 'function') return { ok: false, error: 'preview' };
+  const live = billingState.details[sku];
+  const amount = live ? { currency: live.currency, value: String(live.value) } : { currency: 'USD', value: String(fallback) };
+  try {
+    const request = new PaymentRequest(
+      [{ supportedMethods: rail.method, data: { sku } }],
+      { total: { label: t('plan.checkout'), amount } }
+    );
+    const response = await request.show();
+    const token = response && response.details && (response.details.purchaseToken || response.details.token) || '';
+    try { await response.complete('success'); } catch (e) {}
+    if (rail.service && token && sku !== Billing.PREMIUM_SKU && typeof rail.service.consume === 'function') {
+      try { await rail.service.consume(token); } catch (e) {}
+    }
+    return { ok: true, token, rail: rail.mode };
+  } catch (e) {
+    return { ok: false, error: 'cancelled' };
+  }
+}
+function activatePremium(source, receipt) {
+  const now = Date.now();
+  if (isPremium() && S.plan.renews && S.plan.renews > now) {
+    S.plan.status = 'active';
+    S.plan.renews = S.plan.renews + 30 * 86400000;
+    S.plan.source = source || S.plan.source;
+  } else {
+    S.plan = { tier: 'premium', status: 'active', since: now, renews: now + 30 * 86400000, receipt: receipt || ((source || 'preview') + '_' + uid()), source: source || 'preview' };
+  }
+  localStorage.setItem(receiptKey(), JSON.stringify(S.plan));
 }
 const isPremium = () => !!(S && S.plan && S.plan.tier === 'premium');
 const premBadge = (txt = 'Premium') => `<span class="pbadge" title="${esc(t('LifeHub Premium'))}">★ ${txt}</span>`;
@@ -1409,7 +1487,16 @@ function preloadSections() {
 }
 
 function renderPlan() {
+  ensureWallet();
+  if (!billingState.probed && !billingState.probing) {
+    probeBilling().then(() => { if ((location.hash || '').indexOf('/plan') >= 0) render(); });
+  }
   const p = S.plan, prem = isPremium();
+  const live = !!(billingState.rail && billingState.rail.live);
+  const price = premiumPrice();
+  const wallet = S.wallet || { balance: 0, ledger: [] };
+  const packs = Billing ? Billing.CREDIT_PACKS : [];
+  const cost = Billing ? Billing.PREMIUM_CREDIT_COST : 99;
   const rows = [[t("All sections & imports"), '✓', '✓'], [t("Emergency & Medical ID"), t("Always free"), t("Always free")], [t("Calendar, reminders & work schedule"), '✓', '✓'], [t("Budget planner"), 'Categories, month, 3 goals, chart', t("Unlimited goals, debt plan, CSV, trends")], [t("Share live location with contacts"), '–', t("Only people you tick")], ['Ads', t("1 small ad on Home"), t("No ads")],
     ['Themes', 'Light, Dark, Auto', t("+ Midnight & Tassie Forest")], [t("Accent colours"), 'Blue', t("+ 5 premium accents")], [t("Icon style"), 'Standard', t("+ Glass icons")],
     [t("Photo & image quality"), t("Standard (up to 1080px)"), t("Full resolution, sharper")], [t('plan.updates'), t('plan.updatesFree'), t('plan.updatesPrem')],
@@ -1417,28 +1504,56 @@ function renderPlan() {
   const status = !prem ? `<p class="muted" style="margin:6px 0 0">${esc(t("You're on the"))} <b>${esc(t("Free"))}</b> plan.</p>`
     : p.status === 'cancelled' ? `<p style="margin:6px 0 0">${esc(t("Cancelled. Premium stays on until"))} <b>${fmtLong(p.renews)}</b>, then you'll move to Free.</p>`
     : `<p style="margin:6px 0 0">${esc(t("Active since"))} ${fmtLong(p.since)} · renews <b>${fmtLong(p.renews)}</b></p>`;
-  const body = `${demoNote('<b>Demo billing.</b> No money is charged in this prototype.')}
+  const ledger = (wallet.ledger || []).slice().reverse().slice(0, 8).map(row => {
+    const purposeLabel = ({ premium: t('plan.purpose.premium'), cosmetics: t('plan.purpose.cosmetics'), cosmetic: t('plan.purpose.cosmetic'), marketplace: t('plan.purpose.marketplace'), trade: t('plan.purpose.trade'), voucher: t('plan.purpose.voucher'), partner: t('plan.purpose.partner') })[row.purpose] || t('plan.purpose.premium');
+    const label = row.type === 'topup' ? t('plan.ledgerTopup', { n: row.amount }) : t('plan.ledgerSpend', { n: row.amount, purpose: purposeLabel });
+    return `<div class="li"><span class="grow"><b>${esc(label)}</b><span>${esc(new Date(row.at || Date.now()).toLocaleString(homeLocale()))}</span></span></div>`;
+  }).join('');
+  const packButtons = packs.map(pack => `<button class="btn full" style="margin-top:8px" data-act="creditTopup" data-id="${esc(pack.id)}">${esc(t('plan.creditPack', { n: pack.credits, price: packPriceLabel(pack) }))} · ${esc(live ? t('plan.creditsStoreTopup') : t('plan.creditsPreviewTopup'))}</button>`).join('');
+  const body = `${billingBanner()}
   <div class="plan-hero ${prem ? 'on' : ''}"><div class="row between"><b style="font-size:1.25rem">${prem ? t("LifeHub Premium") : t("LifeHub Free")}</b>${prem ? premBadge(p.status === 'cancelled' ? t("Ends soon") : 'Active') : ''}</div>${status}</div>
   <div class="cmp"><div class="cmp-h"><span></span><b>${esc(t("Free"))}</b><b class="pc">${esc(t("Premium"))}</b></div>${rows.map(r => `<div class="cmp-r"><span>${r[0]}</span><span>${r[1]}</span><span class="pc">${r[2]}</span></div>`).join('')}</div>
-  <div class="price ${premiumPrice().source === 'placeholder' ? 'placeholder' : ''}"><b>${esc(premiumPrice().source === 'store' ? money(premiumPrice().amount, premiumPrice().currency) : premiumPrice().label)}</b><span>${premiumPrice().source === 'store' ? '/' + esc(premiumPrice().period) + t(" · from the store · cancel anytime") : t("Shown until a store price is available. Nothing is charged now.")}</span></div>
-  ${!prem ? `<button class="btn primary full" data-act="upgrade">★ Upgrade to Premium</button>`
-    : p.status === 'cancelled' ? `<button class="btn primary full" data-act="resume">Resume subscription</button>`
-    : `<button class="btn full danger" data-act="cancelSub">Cancel subscription</button>`}
+  <div class="price"><b>${esc(price.source === 'store' ? money(price.amount, price.currency) : price.label)}</b><span>${price.source === 'store' ? '/' + esc(price.period) + t(" · from the store · cancel anytime") : t('plan.priceBaseline')}</span></div>
+  ${!prem ? `<button class="btn primary full" data-act="upgrade">★ ${esc(t('plan.upgrade'))}</button>`
+    : p.status === 'cancelled' ? `<button class="btn primary full" data-act="resume">${esc(t('plan.resume'))}</button>`
+    : `<button class="btn full danger" data-act="cancelSub">${esc(t('plan.cancel'))}</button>`}
+  ${wallet.balance >= cost ? `<button class="btn full" style="margin-top:8px" data-act="creditPremium">${esc(t('plan.creditsSpendPremium'))}</button>` : `<p class="small muted" style="margin:8px 0 0">${esc(t('plan.creditsNeed', { n: cost }))}</p>`}
   <button class="btn ghost full" style="margin-top:8px" data-act="restore">${esc(t("Restore purchase"))}</button>
   ${prem ? "<button class=\"linkbtn\" style=\"width:100%\" data-act=\"endNow\">" + esc(t("Switch to Free now (demo/testing)")) + "</button>" : ''}
+  <div class="sec-h"><h2>${esc(t('plan.creditsTitle'))}</h2></div>
+  <div class="card">
+    <p><b>${esc(t('plan.creditsBalance', { n: wallet.balance }))}</b></p>
+    <p class="small muted">${esc(t('plan.creditsRule'))}</p>
+    ${packButtons}
+  </div>
+  <div class="sec-h"><h2>${esc(t('plan.creditsLedger'))}</h2></div>
+  <div class="list">${ledger || `<div class="empty">${esc(t('plan.creditsEmpty'))}</div>`}</div>
+  <div class="card">
+    <h3>${esc(t('plan.partnerTitle'))}</h3>
+    <p class="small muted">${esc(t('plan.partnerBody'))}</p>
+    <a class="btn full" href="support.html">${esc(t('plan.partnerCta'))}</a>
+  </div>
   <p class="footnote">${esc(t("Free is never slowed down on purpose. Emergency numbers, the Emergency screen location readout and Medical ID are never behind a paywall and never show ads. Sharing your live location with contacts is part of Premium."))}</p>`;
   return screen({ title: t('plan.title'), back: '#/settings', body });
 }
-function upgrade() {
+async function upgrade() {
+  const rail = await probeBilling();
+  if (rail.live) {
+    const paid = await storePurchase(Billing.PREMIUM_SKU, '0.99');
+    if (!paid.ok) return toast(t('plan.purchaseCancelled'));
+    activatePremium(rail.mode, paid.token || ('store_' + uid()));
+    save(); invalidateCache(); scheduleRefresh(); render(); toast(t("Welcome to Premium ★ Ads removed"));
+    return;
+  }
   openSheet(`<h2>${esc(t("Checkout"))}</h2><div class="notice">${ic('alert', 18)}<div><b>${esc(t("Demo checkout."))}</b> ${esc(t("No card is charged and no real subscription is created."))}</div></div>
   <div class="feebox"><div><span>${esc(t("LifeHub Premium (monthly)"))}</span><b>${esc(premiumPrice().label)}</b></div><div class="tot"><span>${esc(t("Charged today"))}</span><span>${esc(t("Nothing · demo"))}</span></div></div>
   <label class="fld"><span>${esc(t("Pay with"))}</span><select id="coPm"><option>Demo card •••• 4242</option><option>${esc(t("Apple Pay (demo)"))}</option><option>${esc(t("Google Pay (demo)"))}</option></select></label>
-  <label class="fld chk"><input type="checkbox" id="coOk"><span>I understand this is a demo and renews monthly until cancelled</span></label>
+  <label class="fld chk"><input type="checkbox" id="coOk"><span>${esc(t('plan.previewRenew'))}</span></label>
   <div class="row gap"><button class="btn" data-close>${esc(t("Cancel"))}</button><button class="btn primary" id="coGo" disabled>${esc(t("Continue"))}</button></div>`, el => {
     const ok = $('#coOk', el), go = $('#coGo', el); ok.onchange = () => go.disabled = !ok.checked;
     go.onclick = async () => { closeSheet(true); if (!(await authorize(t("Subscribe to LifeHub Premium (demo, no charge)")))) return toast(t("Checkout cancelled"));
-      const now = Date.now(); S.plan = { tier: 'premium', status: 'active', since: now, renews: now + 30 * 86400000, receipt: 'demo_' + uid() };
-      localStorage.setItem(receiptKey(), JSON.stringify(S.plan)); save(); invalidateCache(); scheduleRefresh(); render(); toast(t("Welcome to Premium ★ Ads removed"));
+      activatePremium('preview', 'preview_' + uid());
+      save(); invalidateCache(); scheduleRefresh(); render(); toast(t("Welcome to Premium ★ Ads removed"));
     };
   });
 }
@@ -1446,10 +1561,65 @@ async function cancelSub() {
   if (!(await confirmSheet(t("Cancel Premium?"), `${esc(t("You'll keep Premium until"))} ${fmtLong(S.plan.renews)}. After that, LifeHub moves to Free and shows one small ad on Home.`, t("Cancel subscription"), true))) return;
   S.plan.status = 'cancelled'; localStorage.setItem(receiptKey(), JSON.stringify(S.plan)); save(); render(); toast(t("Subscription cancelled"));
 }
-function restore() {
+async function restore() {
+  const rail = await probeBilling();
+  if (rail.live && rail.service && typeof rail.service.listPurchases === 'function') {
+    try {
+      const purchases = await rail.service.listPurchases();
+      const next = Billing.reconcileStoreEntitlements(S.plan, purchases, Date.now());
+      let granted = false;
+      (purchases || []).forEach(row => {
+        const sku = row && (row.itemId || row.sku);
+        const pack = Billing.creditPackById(sku);
+        if (!pack) return;
+        const token = row.purchaseToken || row.token || '';
+        const already = (S.wallet.ledger || []).some(e => e.token && token && e.token === token);
+        if (already) return;
+        const topped = Billing.topUpCredits(S.wallet, pack.id, { rail: rail.mode, token });
+        if (topped.ok) { S.wallet = topped.wallet; granted = true; }
+        if (token && typeof rail.service.consume === 'function') rail.service.consume(token).catch(() => {});
+      });
+      if (next && next.tier === 'premium') {
+        S.plan = Object.assign({}, S.plan, next);
+        localStorage.setItem(receiptKey(), JSON.stringify(S.plan));
+        save(); invalidateCache(); scheduleRefresh(); render(); toast(t("Premium restored"));
+        return;
+      }
+      if (granted) { save(); render(); toast(t('plan.creditsRestored')); return; }
+      toast(t('plan.restoreStoreNone'));
+      return;
+    } catch (e) {}
+  }
   let r = null; try { r = JSON.parse(localStorage.getItem(receiptKey()) || 'null'); } catch (e) {}
   if (r && r.tier === 'premium' && (r.status === 'active' || Date.now() < r.renews)) { S.plan = r; save(); invalidateCache(); scheduleRefresh(); render(); toast(t("Premium restored")); }
   else toast(t("No active subscription found on this device"));
+}
+async function creditTopup(el) {
+  const packId = el && el.dataset.id;
+  const pack = Billing && Billing.creditPackById(packId);
+  if (!pack) return;
+  const rail = await probeBilling();
+  if (rail.live) {
+    const paid = await storePurchase(pack.id, String(pack.priceUsd));
+    if (!paid.ok) return toast(t('plan.purchaseCancelled'));
+    const topped = Billing.topUpCredits(S.wallet, pack.id, { rail: rail.mode, token: paid.token });
+    if (!topped.ok) return toast(t('plan.creditsFailed'));
+    S.wallet = topped.wallet; save(); render(); toast(t('plan.creditsToppedStore', { n: pack.credits }));
+    return;
+  }
+  if (!(await confirmSheet(t('plan.previewTopupAsk', { n: pack.credits }), t('plan.previewTopupBody'), t('plan.creditsPreviewTopup')))) return;
+  const topped = Billing.topUpCredits(S.wallet, pack.id, { rail: 'preview' });
+  if (!topped.ok) return toast(t('plan.creditsFailed'));
+  S.wallet = topped.wallet; save(); render(); toast(t('plan.creditsTopped', { n: pack.credits }));
+}
+function creditPremium() {
+  ensureWallet();
+  const cost = Billing.PREMIUM_CREDIT_COST;
+  const spent = Billing.spendCredits(S.wallet, cost, 'premium');
+  if (!spent.ok) return toast(t('plan.creditsInsufficient'));
+  S.wallet = spent.wallet;
+  activatePremium('credits', 'credits_' + uid());
+  save(); invalidateCache(); scheduleRefresh(); render(); toast(t('plan.creditsSpentPremium'));
 }
 
 /* Premium perk: image quality. Free = standard (max 1080px longest edge, JPEG 0.75).
@@ -3832,7 +4002,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.7';
+const APP_VERSION = '1.8.8';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -5412,7 +5582,7 @@ const A = {
   refreshNow: () => refreshAll(true),
   testNotify: () => testNotify(),
   hideAd: el => { sessionStorage.setItem('lh.adHidden', '1'); const a = el.closest('.adslot'); if (a) a.remove(); },
-  upgrade, cancelSub, restore, resume: () => { S.plan.status = 'active'; localStorage.setItem(receiptKey(), JSON.stringify(S.plan)); save(); render(); toast(t("Subscription resumed")); },
+  upgrade, cancelSub, restore, creditTopup, creditPremium, resume: () => { S.plan.status = 'active'; localStorage.setItem(receiptKey(), JSON.stringify(S.plan)); save(); render(); toast(t("Subscription resumed")); },
   endNow: async () => { if (await confirmSheet(t("Switch to Free now?"), t("Testing helper: ends Premium immediately."), t("Switch to Free"), true)) { S.plan = { tier: 'free' }; localStorage.removeItem(receiptKey()); save(); scheduleRefresh(); render(); toast(t("Now on Free")); } },
   prem: el => { if (!isPremium()) { location.hash = '#/plan'; toast(t("That's a Premium perk")); return; } S.settings[el.dataset.k] = el.dataset.v; save(); render(); },
   setPref: el => { const k = el.dataset.k; S.settings[k] = k === 'lockMinutes' ? Number(el.dataset.v) : el.dataset.v; save(); render(); },
