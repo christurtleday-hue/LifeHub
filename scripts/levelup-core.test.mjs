@@ -230,7 +230,7 @@ const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 assert.match(sw, /'\.\/levelup-core\.js'/);
 assert.match(sw, /levelup-core\\.js/);
-assert.match(html, /<script src="levelup-core\.js"><\/script>\s*<script src="app\.js"><\/script>/);
+assert.match(html, /<script src="levelup-core\.js"><\/script>\s*<script src="billing-core\.js"><\/script>\s*<script src="app\.js"><\/script>/);
 
 const extrasStart = app.indexOf('function ensureExtras()');
 const extrasEnd = app.indexOf('function renderClocks()', extrasStart);
@@ -560,8 +560,8 @@ const inventoryEnd = app.indexOf('function listingsCard(', inventoryStart);
 const inventoryFn = app.slice(inventoryStart, inventoryEnd);
 assert.match(inventoryFn, /earlyBirdWindow/);
 assert.match(inventoryFn, /lvl\.earlybird\.when/);
-assert.match(version, /"version": "1\.8\.7"/);
-assert.match(sw, /lifehub-v37/);
-assert.match(app, /const APP_VERSION = '1\.8\.7'/);
+assert.match(version, /"version": "1\.8\.8"/);
+assert.match(sw, /lifehub-v38/);
+assert.match(app, /const APP_VERSION = '1\.8\.8'/);
 
 console.log('levelup-core tests passed');
