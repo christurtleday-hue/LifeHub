@@ -391,4 +391,68 @@ assert.equal(merged.transactions.length, 2);
 
 assert.equal(core.importKind('lifehub-backup.json', JSON.stringify(packed)), 'backup');
 
+/* ---------- 1.8.9 incoming file routing ---------- */
+const icsOnly = core.classifyIncomingFiles([{ name: 'cal.ics', type: 'text/calendar', text: ICS }]);
+assert.equal(icsOnly.importable.length, 1);
+assert.equal(icsOnly.documents.length, 0);
+assert.equal(icsOnly.destination, 'import');
+assert.equal(icsOnly.mixed, false);
+
+const vcfOnly = core.classifyIncomingFiles([{ name: 'people.vcf', type: 'text/vcard', text: VCF }]);
+assert.equal(vcfOnly.importable[0].name, 'people.vcf');
+assert.equal(vcfOnly.destination, 'import');
+
+const csvOnly = core.classifyIncomingFiles([{ name: 'bank.csv', type: 'text/csv', text: csvMoney }]);
+assert.equal(csvOnly.destination, 'import');
+assert.equal(core.classifyIncomingFiles([{ name: 'bank.qif', type: 'application/qif' }]).destination, 'import');
+assert.equal(core.classifyIncomingFiles([{ name: 'bank.ofx', type: 'application/x-ofx' }]).destination, 'import');
+assert.equal(core.classifyIncomingFiles([{ name: 'bank.qfx', type: 'application/vnd.intu.qfx' }]).destination, 'import');
+assert.equal(core.classifyIncomingFiles([{ name: 'lifehub-backup.json', type: 'application/json', text: JSON.stringify(packed) }]).destination, 'import');
+
+const pdfOnly = core.classifyIncomingFiles([{ name: 'scan.pdf', type: 'application/pdf' }]);
+assert.equal(pdfOnly.importable.length, 0);
+assert.equal(pdfOnly.documents.length, 1);
+assert.equal(pdfOnly.destination, 'documents');
+
+const imageOnly = core.classifyIncomingFiles([{ name: 'photo.jpg', type: 'image/jpeg' }]);
+assert.equal(imageOnly.documents[0].name, 'photo.jpg');
+assert.equal(imageOnly.destination, 'documents');
+
+const officeOnly = core.classifyIncomingFiles([{ name: 'letter.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }]);
+assert.equal(officeOnly.destination, 'documents');
+
+const mixed = core.classifyIncomingFiles([
+  { name: 'scan.pdf', type: 'application/pdf' },
+  { name: 'cal.ics', type: 'text/calendar', text: ICS },
+  { name: 'photo.png', type: 'image/png' },
+  { name: 'people.vcf', type: 'text/vcard', text: VCF }
+]);
+assert.equal(mixed.importable.length, 2);
+assert.equal(mixed.documents.length, 2);
+assert.equal(mixed.mixed, true);
+assert.equal(mixed.destination, 'import');
+assert.deepEqual(mixed.importable.map(f => f.name), ['cal.ics', 'people.vcf']);
+assert.deepEqual(mixed.documents.map(f => f.name), ['scan.pdf', 'photo.png']);
+
+const structuredMd = core.classifyIncomingFiles([{ name: 'weekend.md', type: 'text/markdown', text: checklist }]);
+assert.equal(structuredMd.destination, 'import');
+const structuredTxt = core.classifyIncomingFiles([{ name: 'bank.txt', type: 'text/plain', text: westpac }]);
+assert.equal(structuredTxt.destination, 'import');
+
+const sharedVcard = core.classifyIncomingFiles([], { text: VCF });
+assert.equal(sharedVcard.sharedKind, 'vcf');
+assert.equal(sharedVcard.destination, 'import');
+assert.equal(sharedVcard.importable.length, 1);
+assert.equal(sharedVcard.importable[0].name, 'shared.vcf');
+
+const sharedIcs = core.classifyIncomingFiles([], { text: ICS, title: 'Calendar' });
+assert.equal(sharedIcs.sharedKind, 'ics');
+assert.equal(sharedIcs.destination, 'import');
+assert.equal(sharedIcs.importable[0].name, 'shared.ics');
+
+const sharedPlain = core.classifyIncomingFiles([], { text: 'Meet me at the cafe', url: 'https://example.com' });
+assert.equal(sharedPlain.sharedKind, '');
+assert.equal(sharedPlain.destination, 'none');
+assert.equal(sharedPlain.importable.length, 0);
+
 console.log('import-core tests passed');

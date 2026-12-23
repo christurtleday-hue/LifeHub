@@ -887,6 +887,7 @@ function demoBar() {
 
 /* ---------- onboarding ---------- */
 let ob = { step: 0, name: '', region: 'AU', currency: 'AUD', locale: 'en-AU', method: 'pin', sample: true, color: '#d61f1f', adding: false };
+let obHandoff = false;
 (function initOb() { const d = detectMoney(); ob.region = d.emergency; ob.currency = d.currency; ob.locale = d.locale; })();
 function renderOnboarding() {
   const dots = `<div class="onb-dots">${[0, 1, 2].map(i => `<i class="${i <= ob.step ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -908,10 +909,15 @@ function renderOnboarding() {
     <button class="btn ghost full" data-act="obSkipPin">${esc(t('prof.pinSkip'))}</button><p class="small muted">${esc(t('prof.noPinNote'))}</p>`;
   return `<div class="onb">${dots}${body}</div>`;
 }
+function renderImportHandoff() {
+  return `<div class="onb" data-screen="onb-import"><div class="logo">${ic('upload', 40, 2.4)}</div><h1>${esc(t('onb.importTitle'))}</h1><p class="lead">${esc(t('onb.importLead'))}</p>
+    <div class="spacer"></div><div class="choice"><button class="btn primary full" data-act="obImport">${esc(t('onb.importOpen'))}</button><button class="btn full" data-act="obHome">${esc(t('onb.importSkip'))}</button></div></div>`;
+}
 let pendingKeep = null;
 async function finishOnboarding(pin) {
   const keep = pendingKeep; pendingKeep = null;
   const useSample = ob.sample && !(keep && keep.keepDemo);
+  const scratchStart = !useSample;
   if (creating && activeId && S) save();
   const fresh = seed(ob.name, ob.region, useSample, { currency: ob.currency, locale: ob.locale, lang: LH.code });
   if (keep) { applyKept(fresh, keep.data); if (keep.keepDemo) fresh.sample = false; }
@@ -929,6 +935,7 @@ async function finishOnboarding(pin) {
   else save();
   unlocked = true; creating = false; touchSession(); publishProfile();
   ob = { step: 0, name: '', region: ob.region, currency: ob.currency, locale: ob.locale, method: 'pin', sample: true, color: COLORS[0], adding: false };
+  obHandoff = scratchStart;
   location.hash = '#/home'; render(); toast(t('onb.welcome', { name: S.profile.name.split(' ')[0] }));
 }
 function afterOnboarding() {
@@ -3595,7 +3602,7 @@ async function absorbInbox() {
         if (m && m.id) await delFile(m.id);
       }
       await inboxClear();
-      if (files.length) await addDocFiles(files);
+      if (files.length) await routeIncomingFiles(files);
     }
   } catch (e) {}
   inboxBusy = false;
@@ -4002,7 +4009,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.8';
+const APP_VERSION = '1.8.9';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4080,7 +4087,7 @@ function setupUpdates() {
   setInterval(() => checkForUpdate(false), 60 * 1000);
   setInterval(maybeApplyUpdate, 3000);
   if ('launchQueue' in window) {
-    try { launchQueue.setConsumer(async params => { const files = []; for (const h of params.files || []) { try { files.push(await h.getFile()); } catch (e) {} } if (files.length) { await addDocFiles(files); if (!(location.hash || '').startsWith('#/doc')) location.hash = '#/documents'; } }); } catch (e) {}
+    try { launchQueue.setConsumer(async params => { const files = []; for (const h of params.files || []) { try { files.push(await h.getFile()); } catch (e) {} } if (files.length) await routeIncomingFiles(files); }); } catch (e) {}
   }
   if (sessionStorage.getItem('lh.updated')) { sessionStorage.removeItem('lh.updated'); setTimeout(() => { try { toast('Updated'); } catch (e) {} }, 400); }
 }
@@ -5226,6 +5233,100 @@ function pushNotesFile(name, text) {
   return { section: 'notes', added: added.length, skipped, empty: !parsed.notes.length };
 }
 let lastImportLine = '';
+let stagedImportFiles = [];
+let stagedImportPreview = [];
+async function incomingText(file) {
+  const name = String((file && file.name) || '').toLowerCase();
+  const type = String((file && file.type) || '').toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|heic|pdf|docx?|rtf|xlsx?|pptx?)$/.test(name) || type.startsWith('image/') || type === 'application/pdf') return '';
+  try { return await readText(file); } catch (e) { return ''; }
+}
+function fileFromClassified(item) {
+  if (!item) return null;
+  if (item.file) return item.file;
+  if (item.text == null) return null;
+  return new File([String(item.text)], item.name || 'shared.txt', { type: item.type || 'text/plain' });
+}
+async function previewImportFile(file) {
+  const name = file.name || '';
+  const lower = name.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|heic|pdf|docx?|rtf|xlsx?|pptx?)$/i.test(lower)) {
+    return { name, kind: 'doc', section: 'docs', count: 1, skipped: 0 };
+  }
+  const txt = await incomingText(file);
+  const kind = ImportCore.importKind(lower, txt);
+  if (kind === 'ics') {
+    const rows = parseICS(txt);
+    const { added, skipped } = ImportCore.dedupeEvents(S.events || [], rows);
+    return { name, kind, section: 'cal', count: rows.length, added: added.length, skipped };
+  }
+  if (kind === 'vcf') {
+    const rows = parseVCard(txt);
+    const { added, skipped } = ImportCore.dedupeContacts(S.contacts || [], rows);
+    return { name, kind, section: 'contacts', count: rows.length, added: added.length, skipped };
+  }
+  if (kind === 'ofx' || kind === 'qif' || kind === 'csv') {
+    let rows = [];
+    if (kind === 'ofx') rows = parseOFX(txt);
+    else if (kind === 'qif') rows = parseQIF(txt);
+    else {
+      const bankRows = ImportCore.parseBankCSV(txt, importDateOpts());
+      if (bankRows.length) rows = bankRows;
+      else {
+        let parsed = [];
+        try { parsed = parseCSV(txt); } catch (e) { parsed = []; }
+        if (parsed.length && ImportCore.looksMoney(parsed)) rows = ImportCore.csvMoneyRows(parsed, importDateOpts());
+        else if (parsed.length && ImportCore.looksContact(parsed)) {
+          const contacts = ImportCore.csvContactRows(parsed);
+          const dedup = ImportCore.dedupeContacts(S.contacts || [], contacts);
+          return { name, kind: 'csv', section: 'contacts', count: contacts.length, added: dedup.added.length, skipped: dedup.skipped };
+        }
+      }
+    }
+    const acc = ((S.accounts || [])[0]);
+    const dedup = ImportCore.dedupeTransactions(S.transactions || [], rows, acc && acc.id);
+    return { name, kind, section: 'bank', count: rows.length, added: dedup.added.length, skipped: dedup.skipped };
+  }
+  if (kind === 'backup') {
+    const checked = ImportCore.validateBackup(txt);
+    return { name, kind, section: 'backup', count: checked.ok ? 1 : 0, skipped: 0 };
+  }
+  if (kind === 'notes') {
+    const parsed = ImportCore.parseNotesFile(name, txt);
+    if (parsed.kind === 'tasks') {
+      const dedup = ImportCore.dedupeTasks(S.tasks || [], parsed.tasks);
+      return { name, kind, section: 'tasks', count: parsed.tasks.length, added: dedup.added.length, skipped: dedup.skipped };
+    }
+    const dedup = ImportCore.dedupeNotes(S.notes || [], parsed.notes);
+    return { name, kind, section: 'notes', count: parsed.notes.length, added: dedup.added.length, skipped: dedup.skipped };
+  }
+  return { name, kind: kind || 'doc', section: 'docs', count: 1, skipped: 0 };
+}
+async function stageImportFiles(fileList) {
+  const files = [...(fileList || [])].filter(Boolean);
+  stagedImportFiles = files;
+  stagedImportPreview = [];
+  for (const file of files) stagedImportPreview.push(await previewImportFile(file));
+  if ((location.hash || '') !== '#/import') location.hash = '#/import';
+  else render();
+}
+async function routeIncomingFiles(files, shared) {
+  const list = [...(files || [])].filter(Boolean);
+  const prepared = [];
+  for (const file of list) prepared.push({ name: file.name, type: file.type, text: await incomingText(file), file });
+  const classified = ImportCore.classifyIncomingFiles(prepared, shared);
+  const importFiles = classified.importable.map(fileFromClassified).filter(Boolean);
+  const docFiles = classified.documents.map(item => item.file).filter(Boolean);
+  if (docFiles.length) await addDocFiles(docFiles, { silent: classified.destination === 'import' });
+  if (importFiles.length) {
+    await stageImportFiles(importFiles);
+    if (classified.mixed) toast(t('imp.mixedShare'));
+    else toast(t('imp.staged'));
+    return classified;
+  }
+  if (docFiles.length && !(location.hash || '').startsWith('#/doc')) location.hash = '#/documents';
+  return classified;
+}
 async function routeImport(file, opts) {
   if (!file) return null;
   const silent = !!(opts && opts.silent);
@@ -5287,6 +5388,7 @@ function looksContact(rows) { return ImportCore.looksContact(rows); }
 function renderImport() {
   const picker = ('contacts' in navigator && 'ContactsManager' in window) ? `<button class="btn full" data-act="pickContacts">${esc(t('imp.contacts'))}</button>` : '';
   const last = lastImportLine ? `<p class="small" id="importLast">${esc(t('imp.lastResult', { summary: lastImportLine }))}</p>` : '';
+  const preview = stagedImportPreview.length ? `<div class="card" id="importPreview"><h3>${esc(t('imp.previewTitle'))}</h3><div class="list">${stagedImportPreview.map(row => `<div class="li"><span class="grow"><b>${esc(row.name)}</b><span>${esc(t('imp.previewItem', { n: row.count, skipped: row.skipped || 0 }))}</span></span></div>`).join('')}</div><button class="btn primary full" data-act="importStaged">${esc(t('imp.previewImport'))}</button><button class="btn full" data-act="importClearStaged" style="margin-top:8px">${esc(t('imp.previewClear'))}</button></div>` : '';
   const tasks = S.tasks || [];
   const notes = S.notes || [];
   const taskList = tasks.length ? `<div class="list">${tasks.slice(0, 12).map(item => `<button class="li" data-act="toggleTask" data-id="${esc(item.id)}"><span class="grow"><b>${esc(item.title)}</b><span>${esc(item.done ? t('imp.taskDone') : t('imp.sectionTasks'))}</span></span></button>`).join('')}</div>` : '';
@@ -5294,7 +5396,7 @@ function renderImport() {
   const notesBlock = (tasks.length || notes.length)
     ? `<div class="sec-h" id="importNotes"><h2>${esc(t('imp.notesTitle'))}</h2></div>${taskList}${noteList}`
     : '';
-  const body = `<p class="muted">${esc(t('imp.lead'))}</p><div class="dropzone" id="importDrop"><b>${esc(t('imp.drop'))}</b><span>${esc(t('imp.types'))}</span></div>
+  const body = `<p class="muted">${esc(t('imp.lead'))}</p>${preview}<div class="dropzone" id="importDrop"><b>${esc(t('imp.drop'))}</b><span>${esc(t('imp.types'))}</span></div>
     <button class="btn primary full" data-act="importPick">${esc(t('imp.pick'))}</button>
     <button class="btn full" data-act="importPhotos" style="margin-top:8px">${esc(t('imp.sectionDocs'))}</button>
     ${picker ? `<div style="margin-top:8px">${picker}</div>` : ''}
@@ -5321,7 +5423,7 @@ function renderImport() {
     const z = $('#importDrop'); if (!z) return;
     z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
     z.ondragleave = () => z.classList.remove('over');
-    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); routeImportFiles(e.dataTransfer.files); };
+    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); stageImportFiles(e.dataTransfer.files); };
   } };
 }
 setInterval(() => {
@@ -5382,6 +5484,7 @@ function render() {
   const path = (location.hash || '#/home').slice(1) || '/home';
   if (profileLocked() && !(S && PUBLIC.includes(path))) { stopNearbyWatch(); app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
   if (!S) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
+  if (obHandoff && unlocked) { stopNearbyWatch(); app.innerHTML = renderImportHandoff(); return; }
   ensurePlan(); if (S && S.auth) ensureHub(); if (S) ensureExtras(); applyPrefs();
   maybeDelete();
   if (path !== '/banking/pay' && pay && pay.step !== 'tap') pay = null;
@@ -5536,6 +5639,8 @@ const A = {
   obNext: () => { ob.step++; render(); }, obBack: () => { if (ob.step <= 0 && creating) { creating = false; render(); return; } ob.step = Math.max(0, ob.step - 1); render(); },
   obColor: el => { ob.color = el.dataset.c || ob.color; render(); },
   obSkipPin: () => finishOnboarding(''),
+  obImport: () => { obHandoff = false; location.hash = '#/import'; render(); },
+  obHome: () => { obHandoff = false; location.hash = '#/home'; render(); },
   profiles: () => openProfiles(),
   checkUpdates: () => checkForUpdate(true),
   useRecovery: () => openRecovery(),
@@ -5599,8 +5704,10 @@ const A = {
   toggleClocks: () => { clocksOpen = !clocksOpen; render(); },
   openClocks: () => { clocksOpen = true; if ((location.hash || '') !== '#/home') location.hash = '#/home'; else render(); },
   addClock, removeClock: el => { ensureExtras(); S.clocks = (S.clocks || []).filter(z => z !== el.dataset.z); save(); render(); },
-  importPick: async () => { const files = await pickFiles('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.md,.markdown,.json,.rtf,text/calendar,text/vcard,text/csv,application/json'); if (files && files.length) await routeImportFiles(files); },
-  importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) await routeImportFiles(files); },
+  importPick: async () => { const files = await pickFiles('.ics,.vcf,.csv,.ofx,.qfx,.qif,.pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.doc,.docx,.txt,.md,.markdown,.json,.rtf,text/calendar,text/vcard,text/csv,application/json'); if (files && files.length) await stageImportFiles(files); },
+  importPhotos: async () => { const files = await pickFiles('image/*,application/pdf'); if (files && files.length) await stageImportFiles(files); },
+  importStaged: async () => { const files = stagedImportFiles.slice(); stagedImportFiles = []; stagedImportPreview = []; if (files.length) await routeImportFiles(files); },
+  importClearStaged: () => { stagedImportFiles = []; stagedImportPreview = []; render(); },
   exportFeedback, checkIn: () => { if (!navigator.geolocation) { toast(t('lvl.none')); return; } navigator.geolocation.getCurrentPosition(pos => revealPlaces(pos.coords.latitude, pos.coords.longitude, 'check'), () => toast(t('lvl.none')), { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); },
   placeCheck: el => {
     const p = nearbyShown.find(x => x.id === el.dataset.id);
