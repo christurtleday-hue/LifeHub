@@ -437,6 +437,70 @@
     return 'doc';
   }
 
+  const DOC_EXT = /\.(png|jpe?g|gif|webp|heic|pdf|docx?|rtf|xlsx?|pptx?)$/i;
+  const IMPORT_EXT = /\.(ics|vcf|csv|qif|ofx|qfx|json|txt|md|markdown)$/i;
+  function looksSharedImportText(text) {
+    const s = String(text || '');
+    if (/BEGIN:VCALENDAR/i.test(s) || /BEGIN:VEVENT/i.test(s)) return 'ics';
+    if (/BEGIN:VCARD/i.test(s)) return 'vcf';
+    return '';
+  }
+  function isDocumentIncoming(file) {
+    const name = String((file && file.name) || '');
+    const type = String((file && file.type) || '').toLowerCase();
+    if (DOC_EXT.test(name)) return true;
+    if (type.startsWith('image/') || type === 'application/pdf' || type === 'application/rtf') return true;
+    if (/officedocument|msword|ms-excel|ms-powerpoint|application\/vnd\.ms-/.test(type)) return true;
+    return false;
+  }
+  function isImportableIncoming(file) {
+    if (!file || isDocumentIncoming(file)) return false;
+    const name = String(file.name || '');
+    const type = String(file.type || '').toLowerCase();
+    const text = file.text != null ? String(file.text) : '';
+    if (text) {
+      const kind = importKind(name, text);
+      if (kind && kind !== 'doc') return true;
+      if (looksSharedImportText(text)) return true;
+    }
+    if (IMPORT_EXT.test(name)) return true;
+    if (/calendar|vcard|csv|qif|ofx|qfx|json|markdown/.test(type) || type === 'text/plain') return true;
+    return false;
+  }
+  function classifyIncomingFiles(files, shared) {
+    const importable = [];
+    const documents = [];
+    for (const file of (Array.isArray(files) ? files : [])) {
+      if (!file) continue;
+      if (isImportableIncoming(file)) importable.push(file);
+      else documents.push(file);
+    }
+    const payload = shared && typeof shared === 'object' ? shared : (typeof shared === 'string' ? { text: shared } : {});
+    const blob = [payload.title, payload.text, payload.url, payload.extra].filter(Boolean).join('\n');
+    const sharedKind = looksSharedImportText(blob);
+    if (sharedKind) {
+      const already = importable.some(file => {
+        const n = String((file && file.name) || '').toLowerCase();
+        const kind = looksSharedImportText(file && file.text);
+        if (sharedKind === 'ics') return n.endsWith('.ics') || kind === 'ics';
+        return n.endsWith('.vcf') || kind === 'vcf';
+      });
+      if (!already) {
+        importable.push({
+          name: sharedKind === 'ics' ? 'shared.ics' : 'shared.vcf',
+          type: sharedKind === 'ics' ? 'text/calendar' : 'text/vcard',
+          text: String(payload.text || blob),
+          shared: true
+        });
+      }
+    }
+    const mixed = importable.length > 0 && documents.length > 0;
+    let destination = 'none';
+    if (importable.length) destination = 'import';
+    else if (documents.length) destination = 'documents';
+    return { importable, documents, sharedKind, mixed, destination };
+  }
+
   function eventKey(event) {
     const start = String((event && event.start) || '');
     const date = start.slice(0, 10);
@@ -533,6 +597,7 @@
     parseQifDate, parseImportDate, parseICS, parseVCard, parseOFX, parseQIF, parseCSV,
     parseMoneyAmount, parseBankCSV, looksBankCSV,
     pick, looksMoney, looksContact, csvMoneyRows, csvContactRows, importKind,
+    looksSharedImportText, classifyIncomingFiles,
     parseNotesFile, looksChecklist, packBackup, validateBackup, mergeBackupData,
     eventKey, txKey, phonesMatch, sameContact, dedupeEvents, dedupeTransactions, dedupeContacts,
     dedupeTasks, dedupeNotes, BACKUP_FORMAT, BACKUP_VERSION

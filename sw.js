@@ -1,4 +1,5 @@
-const CACHE = 'lifehub-v38';
+const CACHE = 'lifehub-v39';
+try { importScripts('./import-core.js'); } catch (e) {}
 const SHARE_CACHE = 'lifehub-share';
 const BG_CACHE = 'lifehub-bg';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './i18n.js', './safety.js', './time-core.js', './import-core.js', './levelup-core.js', './billing-core.js', './lang/en.json', './manifest.webmanifest', './version.json', './businesses.json', './privacy.html', './terms.html', './support.html', './delete-account.html', './delete.html', './favicon.ico', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './places-map.js', './friends-core.js', './friends.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/leaflet/images/marker-icon.png', './vendor/leaflet/images/marker-icon-2x.png', './vendor/leaflet/images/marker-shadow.png', './vendor/leaflet/images/layers.png', './vendor/leaflet/images/layers-2x.png', './vendor/maplibre/maplibre-gl.js', './vendor/maplibre/maplibre-gl.css', './vendor/maplibre/leaflet-maplibre-gl.js'];
@@ -166,6 +167,31 @@ async function handleShare(req) {
     }
   } catch (err) {}
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const classify = self.LifeHubImportCore && typeof self.LifeHubImportCore.classifyIncomingFiles === 'function'
+    ? self.LifeHubImportCore.classifyIncomingFiles
+    : null;
+  const prepared = [];
+  for (const f of docs) {
+    let text = '';
+    const n = String(f.name || '').toLowerCase();
+    const ty = String(f.type || '').toLowerCase();
+    const readable = /\.(ics|vcf|csv|qif|ofx|qfx|json|txt|md|markdown)$/.test(n) || /^(text\/|application\/(json|qif|x-ofx|vnd\.intu\.qfx))/.test(ty);
+    if (readable && (f.size || 0) < 2 * 1024 * 1024) {
+      try { text = await f.text(); } catch (e) { text = ''; }
+    }
+    prepared.push({ name: f.name, type: f.type, text, file: f });
+  }
+  const classified = classify
+    ? classify(prepared, { title, text, url, extra })
+    : { importable: [], documents: prepared, sharedKind: '', mixed: false, destination: docs.length ? 'documents' : 'none' };
+  if (!docs.length && classified.sharedKind) {
+    const syn = classified.importable[0] || {};
+    const body = syn.text || text;
+    const file = new File([body], syn.name || (classified.sharedKind === 'ics' ? 'shared.ics' : 'shared.vcf'), { type: syn.type || (classified.sharedKind === 'ics' ? 'text/calendar' : 'text/vcard') });
+    await stashShare(file);
+    clients.forEach(c => { try { c.postMessage({ type: 'lh-shared' }); } catch (e) {} });
+    return Response.redirect(new URL('./#/import', self.registration.scope).href, 303);
+  }
   if (!docs.length && (url || text || title || extra.trim())) {
     try {
       const cache = await caches.open(SHARE_CACHE);
@@ -176,7 +202,8 @@ async function handleShare(req) {
   }
   for (const f of docs) await stashShare(f);
   clients.forEach(c => { try { c.postMessage({ type: 'lh-shared' }); } catch (e) {} });
-  return Response.redirect(new URL('./#/documents', self.registration.scope).href, 303);
+  const dest = classified.destination === 'import' ? './#/import' : './#/documents';
+  return Response.redirect(new URL(dest, self.registration.scope).href, 303);
 }
 
 function isAppShell(url, request) {

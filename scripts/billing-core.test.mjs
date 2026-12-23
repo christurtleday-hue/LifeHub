@@ -251,10 +251,10 @@ const version = fs.readFileSync(new URL('../version.json', import.meta.url), 'ut
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.match(version, /"version": "1\.8\.8"/);
-assert.match(sw, /lifehub-v38/);
+assert.match(version, /"version": "1\.8\.9"/);
+assert.match(sw, /lifehub-v39/);
 assert.match(sw, /\.\/billing-core\.js/);
-assert.match(app, /const APP_VERSION = '1\.8\.8'/);
+assert.match(app, /const APP_VERSION = '1\.8\.9'/);
 assert.match(html, /billing-core\.js/);
 assert.ok(html.indexOf('billing-core.js') < html.indexOf('app.js'));
 

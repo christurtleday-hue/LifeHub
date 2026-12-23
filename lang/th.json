@@ -1775,5 +1775,15 @@
   "plan.creditsRestored": "Store credit purchases were added to the wallet.",
   "plan.partnerTitle": "Partner Business Listings",
   "plan.partnerBody": "Local businesses can list deals in Level Up Life. Listings are separate from Premium and Credits. Email support to ask about a listing.",
-  "plan.partnerCta": "Ask about a listing"
+  "plan.partnerCta": "Ask about a listing",
+  "onb.importTitle": "Bring in your data?",
+  "onb.importLead": "Import a calendar, contacts, bank export, or notes from another app. You can skip this and go to Home.",
+  "onb.importOpen": "Open Import Hub",
+  "onb.importSkip": "Go to Home",
+  "imp.previewTitle": "Ready to import",
+  "imp.previewItem": "{n} found, {skipped} already here",
+  "imp.previewImport": "Import",
+  "imp.previewClear": "Clear",
+  "imp.staged": "Files are ready to import.",
+  "imp.mixedShare": "Saved documents, and staged the rest in Import Hub."
 }

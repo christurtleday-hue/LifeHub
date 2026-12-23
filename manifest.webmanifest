@@ -33,7 +33,7 @@
       "url": "url",
       "files": [{
         "name": "files",
-        "accept": ["application/pdf", "text/plain", "text/csv", "text/markdown", "image/*", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/rtf"]
+        "accept": ["application/pdf", "text/plain", "text/csv", "text/markdown", "image/*", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/rtf", "text/calendar", ".ics", "text/vcard", "text/x-vcard", ".vcf", "application/qif", ".qif", "application/x-ofx", ".ofx", "application/vnd.intu.qfx", ".qfx", "application/json", ".json"]
       }]
     }
   },
@@ -49,7 +49,14 @@
       "application/vnd.ms-excel": [".xls"],
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
       "application/vnd.ms-powerpoint": [".ppt"],
-      "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"]
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+      "text/calendar": [".ics"],
+      "text/vcard": [".vcf"],
+      "text/x-vcard": [".vcf"],
+      "application/qif": [".qif"],
+      "application/x-ofx": [".ofx"],
+      "application/vnd.intu.qfx": [".qfx"],
+      "application/json": [".json"]
     }
   }],
   "launch_handler": { "client_mode": "navigate-existing" }
