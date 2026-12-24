@@ -103,6 +103,76 @@ assert.equal(core.spendCredits(topped.wallet, 10, 'marketplace').ok, true);
 assert.equal(core.spendCredits(topped.wallet, 10, 'voucher').ok, true);
 assert.equal(core.spendCredits(topped.wallet, 10, 'unknown-purpose').ok, false);
 
+const credited = core.creditWallet(topped.wallet, 25, 'marketplace', { at: NOW + 3, id: 'c1' });
+assert.equal(credited.ok, true);
+assert.equal(credited.wallet.balance, 125);
+assert.equal(topped.wallet.balance, 100);
+assert.equal(credited.wallet.ledger[credited.wallet.ledger.length - 1].type, 'credit');
+assert.equal(credited.wallet.ledger[credited.wallet.ledger.length - 1].purpose, 'marketplace');
+assert.equal(credited.wallet.ledger[credited.wallet.ledger.length - 1].amount, 25);
+assert.equal(Object.isFrozen(credited.wallet.ledger[credited.wallet.ledger.length - 1]), true);
+
+const traded = core.creditWallet(credited.wallet, 10, 'trade', { at: NOW + 4, id: 'c2' });
+assert.equal(traded.ok, true);
+assert.equal(traded.wallet.balance, 135);
+
+assert.equal(core.creditWallet(topped.wallet, 0, 'marketplace').ok, false);
+assert.equal(core.creditWallet(topped.wallet, -4, 'marketplace').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 1.5, 'marketplace').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, '').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, 'cash-out').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, 'payout').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, 'withdraw').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, 'unknown-purpose').ok, false);
+assert.equal(core.creditWallet(topped.wallet, 10, 'cash-out').error, 'cash-out');
+
+const fromCoins = core.migrateMarketCredits({ balance: 40, ledger: [] }, { coins: 15, credits: 0 });
+assert.equal(fromCoins.ok, true);
+assert.equal(fromCoins.migrated, 15);
+assert.equal(fromCoins.wallet.balance, 55);
+assert.equal(fromCoins.market.coins, 0);
+assert.equal(fromCoins.market.credits, 0);
+assert.equal(fromCoins.already, true);
+
+const fromCredits = core.migrateMarketCredits({ balance: 10, ledger: [] }, { credits: 22 });
+assert.equal(fromCredits.ok, true);
+assert.equal(fromCredits.migrated, 22);
+assert.equal(fromCredits.wallet.balance, 32);
+assert.equal(fromCredits.market.credits, 0);
+
+const preferCredits = core.migrateMarketCredits({ balance: 0, ledger: [] }, { credits: 8, coins: 99 });
+assert.equal(preferCredits.migrated, 8);
+assert.equal(preferCredits.wallet.balance, 8);
+
+const again = core.migrateMarketCredits(fromCoins.wallet, fromCoins.market, { already: true });
+assert.equal(again.ok, true);
+assert.equal(again.migrated, 0);
+assert.equal(again.wallet.balance, 55);
+
+const emptyMarket = core.migrateMarketCredits({ balance: 7, ledger: [] }, null);
+assert.equal(emptyMarket.ok, true);
+assert.equal(emptyMarket.migrated, 0);
+assert.equal(emptyMarket.wallet.balance, 7);
+
+const voucher = core.normalizeVoucher({ id: 'sample-cafe-voucher', cost: 20, text: 'Placeholder voucher. Not a real offer.' });
+assert.equal(voucher.id, 'sample-cafe-voucher');
+assert.equal(voucher.cost, 20);
+assert.equal(core.normalizeVoucher(null), null);
+assert.equal(core.normalizeVoucher({ id: '', cost: 20 }), null);
+assert.equal(core.normalizeVoucher({ id: 'x', cost: 0 }), null);
+
+const voucherWallet = core.normalizeWallet({ balance: 50, ledger: [] });
+const redeemed = core.redeemVoucher(voucherWallet, voucher, { at: NOW + 5, id: 'v1' });
+assert.equal(redeemed.ok, true);
+assert.equal(redeemed.wallet.balance, 30);
+assert.equal(voucherWallet.balance, 50);
+assert.equal(redeemed.wallet.ledger[0].type, 'spend');
+assert.equal(redeemed.wallet.ledger[0].purpose, 'voucher');
+assert.equal(redeemed.wallet.ledger[0].amount, 20);
+assert.equal(core.redeemVoucher(voucherWallet, { id: 'x', cost: 80 }).ok, false);
+assert.equal(core.redeemVoucher(voucherWallet, { id: 'x', cost: 80 }).error, 'insufficient');
+assert.equal(core.spendCredits(voucherWallet, 20, 'voucher').ok, true);
+
 let capped = core.normalizeWallet({ balance: 0, ledger: [] });
 for (let i = 0; i < 45; i++) {
   const next = core.topUpCredits(capped, 'lifehub_credits_100', { at: NOW + i, id: 'cap' + i });
@@ -239,7 +309,22 @@ for (const key of [
   'plan.creditsEmpty',
   'plan.partnerTitle',
   'plan.partnerBody',
-  'plan.partnerCta'
+  'plan.partnerCta',
+  'plan.ledgerCredit',
+  'lvl.topUpCredits',
+  'lvl.forBiz',
+  'lvl.forBizLead',
+  'lvl.bizFree',
+  'lvl.bizLocal',
+  'lvl.bizFeatured',
+  'lvl.bizPilot',
+  'lvl.bizPricing',
+  'lvl.bizEnquire',
+  'lvl.voucherRedeem',
+  'lvl.voucherGot',
+  'lvl.voucherOwned',
+  'lvl.partners',
+  'lvl.placeholder'
 ]) {
   assert.equal(typeof en[key], 'string', key);
   assert.ok(en[key].length > 0, key);
@@ -251,10 +336,20 @@ const version = fs.readFileSync(new URL('../version.json', import.meta.url), 'ut
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.match(version, /"version": "1\.8\.9"/);
-assert.match(sw, /lifehub-v39/);
+assert.match(version, /"version": "1\.9\.0"/);
+assert.match(sw, /lifehub-v40/);
 assert.match(sw, /\.\/billing-core\.js/);
-assert.match(app, /const APP_VERSION = '1\.8\.9'/);
+assert.match(app, /const APP_VERSION = '1\.9\.0'/);
+assert.match(app, /creditWallet/);
+assert.match(app, /migrateMarketCredits/);
+assert.match(app, /spendCredits\(S\.wallet/);
+assert.match(app, /'cosmetics'/);
+assert.match(app, /'marketplace'/);
+assert.match(app, /'voucher'/);
+assert.match(app, /lvl\.topUpCredits/);
+assert.match(app, /#\/plan/);
+assert.match(app, /lvl\.forBiz/);
+assert.match(app, /mailto:support@lifehubapp\.app/);
 assert.match(html, /billing-core\.js/);
 assert.ok(html.indexOf('billing-core.js') < html.indexOf('app.js'));
 
@@ -264,5 +359,7 @@ const home = app.slice(homeStart, homeEnd);
 assert.equal(home.includes('creditsTitle'), false);
 assert.equal(home.includes('LifeHub Credits'), false);
 assert.equal(home.includes('plan.credits'), false);
+assert.equal(home.includes('lvl.forBiz'), false);
+assert.equal(home.includes('For local businesses'), false);
 
 console.log('billing-core tests passed');

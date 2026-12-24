@@ -1372,6 +1372,40 @@ const SKINS = { midnight: t("Midnight (OLED)"), forest: t("Tassie Forest") };
 function ensureWallet() {
   if (!S) return;
   S.wallet = Billing ? Billing.normalizeWallet(S.wallet) : (S.wallet && typeof S.wallet === 'object' ? S.wallet : { balance: 0, ledger: [] });
+  migrateLevelWallet();
+}
+function syncMarketCoins() {
+  if (!S || !S.level) return;
+  if (!S.level.market || typeof S.level.market !== 'object') S.level.market = {};
+  S.level.market.coins = (S.wallet && S.wallet.balance) || 0;
+  S.level.market.credits = 0;
+}
+function migrateLevelWallet() {
+  if (!S || !Billing || typeof Billing.migrateMarketCredits !== 'function') return;
+  if (!S.level || typeof S.level !== 'object') return;
+  const market = S.level.market && typeof S.level.market === 'object' ? S.level.market : {};
+  const already = !!S.level.walletLinked;
+  const synced = ((market.coins || 0) === ((S.wallet && S.wallet.balance) || 0)) && !market.credits;
+  if (already && synced) return;
+  const out = Billing.migrateMarketCredits(S.wallet, market, { already });
+  if (!out || !out.ok) return;
+  S.wallet = out.wallet;
+  S.level.market = Object.assign({}, market, out.market, { coins: out.wallet.balance, credits: 0 });
+  S.level.walletLinked = true;
+  if (!already || out.migrated || !synced) save();
+}
+let levelNeedCredits = false;
+function markNeedCredits() { levelNeedCredits = true; }
+function topUpCreditsAction() {
+  return `<a class="btn primary full" href="#/plan">${esc(t('lvl.topUpCredits'))}</a>`;
+}
+function creditsHintCard() {
+  ensureWallet();
+  const core = window.LifeHubLevelCore;
+  const market = core && S && S.level ? core.normalizeMarket(S.level.market) : { shop: [] };
+  const shortShop = !!(core && core.SHOP.some(item => !(market.shop || []).includes(item.id) && creditBalance() < item.cost));
+  if (!levelNeedCredits && !shortShop) return '';
+  return `<div class="card" id="lvlTopUp"><p class="small">${esc(t('lvl.needCredits'))}</p>${topUpCreditsAction()}</div>`;
 }
 function ensurePlan() {
   if (!S) return;
@@ -1513,7 +1547,7 @@ function renderPlan() {
     : `<p style="margin:6px 0 0">${esc(t("Active since"))} ${fmtLong(p.since)} · renews <b>${fmtLong(p.renews)}</b></p>`;
   const ledger = (wallet.ledger || []).slice().reverse().slice(0, 8).map(row => {
     const purposeLabel = ({ premium: t('plan.purpose.premium'), cosmetics: t('plan.purpose.cosmetics'), cosmetic: t('plan.purpose.cosmetic'), marketplace: t('plan.purpose.marketplace'), trade: t('plan.purpose.trade'), voucher: t('plan.purpose.voucher'), partner: t('plan.purpose.partner') })[row.purpose] || t('plan.purpose.premium');
-    const label = row.type === 'topup' ? t('plan.ledgerTopup', { n: row.amount }) : t('plan.ledgerSpend', { n: row.amount, purpose: purposeLabel });
+    const label = row.type === 'topup' ? t('plan.ledgerTopup', { n: row.amount }) : row.type === 'credit' ? t('plan.ledgerCredit', { n: row.amount, purpose: purposeLabel }) : t('plan.ledgerSpend', { n: row.amount, purpose: purposeLabel });
     return `<div class="li"><span class="grow"><b>${esc(label)}</b><span>${esc(new Date(row.at || Date.now()).toLocaleString(homeLocale()))}</span></span></div>`;
   }).join('');
   const packButtons = packs.map(pack => `<button class="btn full" style="margin-top:8px" data-act="creditTopup" data-id="${esc(pack.id)}">${esc(t('plan.creditPack', { n: pack.credits, price: packPriceLabel(pack) }))} · ${esc(live ? t('plan.creditsStoreTopup') : t('plan.creditsPreviewTopup'))}</button>`).join('');
@@ -4009,7 +4043,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.8.9';
+const APP_VERSION = '1.9.0';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -4158,6 +4192,7 @@ function ensureExtras() {
   ['logs', 'goals', 'checkins', 'feedback'].forEach(k => { if (!Array.isArray(S.level[k])) { S.level[k] = []; changed = true; } });
   if (!S.level.done || typeof S.level.done !== 'object') { S.level.done = {}; changed = true; }
   if (S.level.xp == null) { S.level.xp = 0; changed = true; }
+  if (!Array.isArray(S.vouchers)) { S.vouchers = []; changed = true; }
   if (!S.level.equip || typeof S.level.equip !== 'object' || Array.isArray(S.level.equip)) {
     S.level.equip = { theme: 'default', font: 'default', celebration: 'default', icon: '', banner: '', title: '' };
     changed = true;
@@ -4168,6 +4203,7 @@ function ensureExtras() {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(S.profile.createdAt || ''))) { S.profile.createdAt = joined; changed = true; }
   }
   settleBadges();
+  migrateLevelWallet();
   return changed;
 }
 function renderClocks() {
@@ -4563,7 +4599,7 @@ function profileCard() {
   const frame = market.shop.includes('coinframe') ? ' frame' : '';
   const aurora = levelTheme() === 'aurora' ? ' lvl-aurora' : '';
   const pin = market.shop.includes('sparkpin') ? '<i class="lvl-pin" aria-hidden="true"></i>' : '';
-  return `<div class="card lvl-profile${frame}${aurora}" id="lvlProfile">${banner}<div class="lvl-id">${icon}<span class="who"><b>${esc(S.profile.name || '')}</b>${title}<span class="small muted">${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</span><span class="lvl-coins">${pin}${esc(t('lvl.coins', { n: market.coins }))}</span></span></div><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted lvl-lead">${esc(t('lvl.lead'))}</p></div>`;
+  return `<div class="card lvl-profile${frame}${aurora}" id="lvlProfile">${banner}<div class="lvl-id">${icon}<span class="who"><b>${esc(S.profile.name || '')}</b>${title}<span class="small muted">${esc(t('lvl.xpLine', { level: st.level, xp: st.xp, n: st.streak }))}</span><span class="lvl-coins">${pin}${esc(t('lvl.coins', { n: creditBalance() }))}</span></span></div><div class="lvlbar"><span style="width:${into}%"></span></div><p class="small muted lvl-lead">${esc(t('lvl.lead'))}</p></div>`;
 }
 function marksCard() {
   const core = window.LifeHubLevelCore;
@@ -4625,6 +4661,32 @@ function shopCard(market) {
   }).join('');
   return `<div class="card" id="lvlShop"><b>${esc(t('lvl.shop'))}</b><p class="small muted">${esc(t('lvl.shopLead'))}</p>${rows}</div>`;
 }
+function partnerBizCard() {
+  const subject = encodeURIComponent(t('lvl.bizMailSubject'));
+  const body = encodeURIComponent(t('lvl.bizMailBody'));
+  return `<div class="card" id="lvlBiz"><b>${esc(t('lvl.forBiz'))}</b><p class="small muted">${esc(t('lvl.forBizLead'))}</p>
+    <p class="small">${esc(t('lvl.bizFree'))}</p>
+    <p class="small">${esc(t('lvl.bizLocal'))}</p>
+    <p class="small">${esc(t('lvl.bizFeatured'))}</p>
+    <p class="small">${esc(t('lvl.bizPilot'))}</p>
+    <p class="small muted">${esc(t('lvl.bizPricing'))}</p>
+    <a class="btn full" href="mailto:support@lifehubapp.app?subject=${subject}&body=${body}">${esc(t('lvl.bizEnquire'))}</a></div>`;
+}
+function partnersCard() {
+  return `<div class="card" id="lvlPartners"><b>${esc(t('lvl.partners'))}</b><p class="small muted">${esc(t('lvl.placeholder'))}</p></div>`;
+}
+function paintPartners(list) {
+  const box = document.getElementById('lvlPartners');
+  if (!box || !S) return;
+  const rows = (list || []).map(b => {
+    const voucher = Billing && Billing.normalizeVoucher ? Billing.normalizeVoucher(b.voucher) : null;
+    const owned = voucher && (S.vouchers || []).some(v => v.id === voucher.id);
+    const voucherLine = voucher ? `<span class="small muted">${esc(voucher.text || t('lvl.placeholder'))}</span>` : '';
+    const btn = !voucher ? '' : owned ? `<span class="tag">${esc(t('lvl.voucherOwned'))}</span>` : `<button type="button" class="btn sm" data-act="lvlVoucher" data-id="${esc(b.id)}">${esc(t('lvl.voucherRedeem', { n: voucher.cost }))}</button>`;
+    return `<div class="lvl-item"><span class="grow"><b>${esc(b.name || '')}</b>${voucherLine}${btn ? `<span class="acts" style="margin-top:8px">${btn}</span>` : ''}</span></div>`;
+  }).join('');
+  box.innerHTML = `<b>${esc(t('lvl.partners'))}</b><p class="small muted">${esc(t('lvl.placeholder'))}</p>${rows}`;
+}
 function sellItem(uid) {
   const core = window.LifeHubLevelCore;
   if (!core || !S || !S.level) return;
@@ -4648,9 +4710,14 @@ function sellItem(uid) {
       fn(q);
     };
     $('#doQuick', el).onclick = () => go(q => {
+      syncMarketCoins();
       const out = core.quickSell(S.level.market, uid, q.price);
       if (!out.ok) return;
+      const credited = Billing.creditWallet(S.wallet, out.quote.sellerNet, 'marketplace');
+      if (!credited.ok) { toast(t('plan.creditsFailed')); return; }
+      S.wallet = credited.wallet;
       S.level.market = out.market;
+      syncMarketCoins();
       save();
       closeSheet(true);
       render();
@@ -4697,9 +4764,26 @@ function commitCode(parsed) {
   if (!core || !S || !S.level || !parsed) return;
   ensureExtras();
   if (parsed.kind === 'G' || parsed.kind === 'S') {
+    syncMarketCoins();
+    if (parsed.kind === 'S' && creditBalance() < parsed.quote.buyerTotal) {
+      markNeedCredits();
+      toast(t('lvl.notEnough'));
+      render();
+      return;
+    }
     const out = core.redeemOffer(S.level.market, parsed.id);
-    if (!out.ok) { toast(t(out.error === 'replay' ? 'lvl.replay' : out.error === 'coins' ? 'lvl.notEnough' : 'lvl.badCode')); return; }
+    if (!out.ok) {
+      if (out.error === 'coins') { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+      toast(t(out.error === 'replay' ? 'lvl.replay' : 'lvl.badCode'));
+      return;
+    }
+    if (parsed.kind === 'S') {
+      const spent = Billing.spendCredits(S.wallet, out.quote.buyerTotal, 'marketplace');
+      if (!spent.ok) { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+      S.wallet = spent.wallet;
+    }
     S.level.market = out.market;
+    syncMarketCoins();
     save();
     render();
     if (parsed.kind === 'S') {
@@ -4710,7 +4794,11 @@ function commitCode(parsed) {
   }
   const out = core.claimPayout(S.level.market, parsed.id);
   if (!out.ok) { toast(t(out.error === 'replay' ? 'lvl.replay' : out.error === 'listing' ? 'lvl.noListing' : 'lvl.badCode')); return; }
+  const credited = Billing.creditWallet(S.wallet, out.quote.sellerNet, 'marketplace');
+  if (!credited.ok) { toast(t('plan.creditsFailed')); return; }
+  S.wallet = credited.wallet;
   S.level.market = out.market;
+  syncMarketCoins();
   save();
   render();
   toast(t('lvl.claimed', { n: out.quote.sellerNet }), toastKind());
@@ -4730,6 +4818,9 @@ function renderLevel() {
     ${listingsCard(market)}
     ${redeemCard()}
     ${shopCard(market)}
+    ${creditsHintCard()}
+    ${partnersCard()}
+    ${partnerBizCard()}
     <form id="saveForm" class="card"><b>${esc(t('lvl.log'))}</b>
       <label class="fld"><span>${esc(t('lvl.notePh'))}</span><input name="note" placeholder="${esc(t('lvl.notePh'))}"></label>
       <label class="fld"><span>${esc(t('lvl.amount'))}</span><input name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="5"></label>
@@ -4758,6 +4849,7 @@ function renderLevel() {
     const g = $('#goalForm'); if (g) g.onsubmit = e => { e.preventDefault(); const name = g.name.value.trim(); if (!name) return; S.level.goals.push({ id: uid(), name, target: Number(g.target.value) || 0, saved: 0 }); save(); render(); };
     cleanupFn = () => { destroyPlacesMap(); unmountFriends(); };
     mountFriendsPanel();
+    loadBusinesses().then(paintPartners);
     if (S.settings.testPlaces) { paintNearby(nearbyShown, nearbyStatus || 'loading'); startNearbyWatch(); }
   } };
 }
@@ -5754,13 +5846,43 @@ const A = {
     const core = window.LifeHubLevelCore;
     if (!core || !S || !S.level) return;
     ensureExtras();
+    syncMarketCoins();
+    const item = core.shopById(el.dataset.id);
+    if (item && creditBalance() < item.cost) { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
     const out = core.buyShop(S.level.market, el.dataset.id);
-    if (!out.ok) { toast(t(out.error === 'coins' ? 'lvl.notEnough' : out.error === 'owned' ? 'lvl.shop.owned' : 'lvl.badCode')); return; }
+    if (!out.ok) {
+      if (out.error === 'coins') { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+      toast(t(out.error === 'owned' ? 'lvl.shop.owned' : 'lvl.badCode'));
+      return;
+    }
+    const spent = Billing.spendCredits(S.wallet, item ? item.cost : 0, 'cosmetics');
+    if (!spent.ok) { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+    S.wallet = spent.wallet;
     S.level.market = out.market;
+    syncMarketCoins();
+    levelNeedCredits = false;
     save();
     render();
-    const item = core.shopById(el.dataset.id);
     toast(t('lvl.shop.got', { name: item ? t(item.nameKey) : '' }), toastKind());
+  },
+  lvlVoucher: async el => {
+    if (!S || !Billing) return;
+    ensureExtras();
+    const list = await loadBusinesses();
+    const biz = list.find(row => row.id === el.dataset.id);
+    const voucher = biz && Billing.normalizeVoucher(biz.voucher);
+    if (!voucher) return;
+    if ((S.vouchers || []).some(v => v.id === voucher.id)) { toast(t('lvl.voucherOwned')); return; }
+    if (creditBalance() < voucher.cost) { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+    const spent = Billing.spendCredits(S.wallet, voucher.cost, 'voucher');
+    if (!spent.ok) { markNeedCredits(); toast(t('lvl.notEnough')); render(); return; }
+    S.wallet = spent.wallet;
+    syncMarketCoins();
+    S.vouchers = (S.vouchers || []).concat([{ id: voucher.id, bizId: biz.id, cost: voucher.cost, text: voucher.text, at: Date.now() }]);
+    levelNeedCredits = false;
+    save();
+    render();
+    toast(t('lvl.voucherGot', { name: biz.name || '' }));
   },
   calType: el => { ensureHub(); const k = el.dataset.k; if (!KINDS[k]) return; S.cal.types[k] = !typeOn(k); save(); render(); },
   jumpClashes: () => { const n = document.getElementById('clashes'); if (n) n.scrollIntoView({ behavior: 'smooth', block: 'start' }); },

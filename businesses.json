@@ -10,7 +10,8 @@
       "socials": ["https://example.com/sample-cafe"],
       "website": "https://example.com/sample-cafe",
       "deal": { "text": "Placeholder deal. Not a real offer.", "saving": 4 },
-      "tier": "free"
+      "tier": "free",
+      "voucher": { "id": "sample-cafe-voucher", "cost": 20, "text": "Placeholder voucher. Not a real offer." }
     }
   ]
 }

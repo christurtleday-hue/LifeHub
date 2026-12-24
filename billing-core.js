@@ -81,7 +81,7 @@
   function normalizeLedgerEntry(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const id = String(raw.id || '').trim();
-    const type = raw.type === 'spend' ? 'spend' : raw.type === 'topup' ? 'topup' : '';
+    const type = raw.type === 'spend' ? 'spend' : raw.type === 'credit' ? 'credit' : raw.type === 'topup' ? 'topup' : '';
     const amount = asInt(raw.amount);
     if (!id || !type || amount <= 0) return null;
     const entry = {
@@ -179,6 +179,72 @@
       }
     };
   }
+  function creditWallet(wallet, amount, purpose, meta) {
+    const current = normalizeWallet(wallet);
+    const n = Number(amount);
+    if (!Number.isFinite(n) || n <= 0 || Math.trunc(n) !== n) return fail(current, 'invalid-amount');
+    if (!allowedPurpose(purpose)) return fail(current, CASH_OUT.test(normalizePurpose(purpose)) ? 'cash-out' : 'invalid-purpose');
+    const at = meta && Number.isFinite(Number(meta.at)) ? Number(meta.at) : Date.now();
+    const entry = freezeEntry({
+      id: String((meta && meta.id) || makeId('credit', at)),
+      type: 'credit',
+      amount: n,
+      at,
+      purpose: normalizePurpose(purpose)
+    });
+    return {
+      ok: true,
+      wallet: {
+        balance: current.balance + n,
+        ledger: capLedger(current.ledger.concat([entry]))
+      }
+    };
+  }
+  function legacyMarketAmount(market) {
+    const src = market && typeof market === 'object' ? market : {};
+    const credits = Math.max(0, asInt(src.credits));
+    if (credits > 0) return credits;
+    return Math.max(0, asInt(src.coins));
+  }
+  function migrateMarketCredits(wallet, market, opts) {
+    const current = normalizeWallet(wallet);
+    const src = market && typeof market === 'object' ? clone(market) : {};
+    const already = !!(opts && opts.already);
+    if (already) {
+      src.credits = 0;
+      return { ok: true, migrated: 0, already: true, wallet: current, market: src };
+    }
+    const amount = legacyMarketAmount(src);
+    let nextWallet = current;
+    if (amount > 0) {
+      const credited = creditWallet(current, amount, 'marketplace', {
+        at: opts && Number.isFinite(Number(opts.at)) ? Number(opts.at) : Date.now(),
+        id: (opts && opts.id) || 'migrate_market'
+      });
+      if (!credited.ok) return { ok: false, error: credited.error, migrated: 0, already: false, wallet: current, market: src };
+      nextWallet = credited.wallet;
+    }
+    src.credits = 0;
+    src.coins = 0;
+    return { ok: true, migrated: amount, already: true, wallet: nextWallet, market: src };
+  }
+  function normalizeVoucher(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = String(raw.id || '').trim();
+    const cost = asInt(raw.cost);
+    if (!id || cost <= 0) return null;
+    return {
+      id,
+      cost,
+      text: String(raw.text || '')
+    };
+  }
+  function redeemVoucher(wallet, voucher, meta) {
+    const current = normalizeWallet(wallet);
+    const row = normalizeVoucher(voucher);
+    if (!row) return fail(current, 'invalid-voucher');
+    return spendCredits(current, row.cost, 'voucher', meta);
+  }
   function previewRail() {
     return { mode: 'preview', live: false, method: null, service: null };
   }
@@ -248,6 +314,10 @@
     normalizeWallet,
     topUpCredits,
     spendCredits,
+    creditWallet,
+    migrateMarketCredits,
+    normalizeVoucher,
+    redeemVoucher,
     detectBillingRail,
     reconcileStoreEntitlements
   };
