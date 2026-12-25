@@ -336,10 +336,10 @@ const version = fs.readFileSync(new URL('../version.json', import.meta.url), 'ut
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.match(version, /"version": "1\.9\.0"/);
-assert.match(sw, /lifehub-v40/);
+assert.match(version, /"version": "1\.9\.1"/);
+assert.match(sw, /lifehub-v41/);
 assert.match(sw, /\.\/billing-core\.js/);
-assert.match(app, /const APP_VERSION = '1\.9\.0'/);
+assert.match(app, /const APP_VERSION = '1\.9\.1'/);
 assert.match(app, /creditWallet/);
 assert.match(app, /migrateMarketCredits/);
 assert.match(app, /spendCredits\(S\.wallet/);
@@ -361,5 +361,11 @@ assert.equal(home.includes('LifeHub Credits'), false);
 assert.equal(home.includes('plan.credits'), false);
 assert.equal(home.includes('lvl.forBiz'), false);
 assert.equal(home.includes('For local businesses'), false);
+assert.equal(home.includes('plan-legal'), false);
+assert.match(app, /function renderPlan\(/);
+assert.match(app.slice(app.indexOf('function renderPlan('), app.indexOf('async function upgrade(')), /plan-legal/);
+assert.match(app.slice(app.indexOf('function renderPlan('), app.indexOf('async function upgrade(')), /href="terms\.html"/);
+assert.match(app.slice(app.indexOf('function renderPlan('), app.indexOf('async function upgrade(')), /href="privacy\.html"/);
+assert.match(app.slice(app.indexOf('function renderPlan('), app.indexOf('async function upgrade(')), /href="support\.html"/);
 
 console.log('billing-core tests passed');

@@ -1,0 +1,43 @@
+name: Verification Gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Syntax check root JavaScript
+        run: |
+          for f in app.js billing-core.js friends-core.js friends.js i18n.js import-core.js levelup-core.js places-map.js safety.js sw.js time-core.js; do
+            node --check "$f"
+          done
+
+      - name: i18n checks
+        run: node scripts/check-i18n.mjs
+
+      - name: Billing core tests
+        run: node scripts/billing-core.test.mjs
+
+      - name: Friends core tests
+        run: node scripts/friends-core.test.mjs
+
+      - name: Import core tests
+        run: node scripts/import-core.test.mjs
+
+      - name: Level Up core tests
+        run: node scripts/levelup-core.test.mjs
+
+      - name: Time core tests
+        run: node scripts/time-core.test.mjs
