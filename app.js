@@ -1561,6 +1561,7 @@ function renderPlan() {
   ${wallet.balance >= cost ? `<button class="btn full" style="margin-top:8px" data-act="creditPremium">${esc(t('plan.creditsSpendPremium'))}</button>` : `<p class="small muted" style="margin:8px 0 0">${esc(t('plan.creditsNeed', { n: cost }))}</p>`}
   <button class="btn ghost full" style="margin-top:8px" data-act="restore">${esc(t("Restore purchase"))}</button>
   ${prem ? "<button class=\"linkbtn\" style=\"width:100%\" data-act=\"endNow\">" + esc(t("Switch to Free now (demo/testing)")) + "</button>" : ''}
+  <nav class="legalfoot plan-legal"><a href="terms.html">${esc(t('set.terms'))}</a><a href="privacy.html">${esc(t('set.privacy'))}</a><a href="support.html">${esc(t('set.support'))}</a></nav>
   <div class="sec-h"><h2>${esc(t('plan.creditsTitle'))}</h2></div>
   <div class="card">
     <p><b>${esc(t('plan.creditsBalance', { n: wallet.balance }))}</b></p>
@@ -4043,7 +4044,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;

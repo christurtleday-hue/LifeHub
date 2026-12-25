@@ -1,4 +1,4 @@
-const CACHE = 'lifehub-v40';
+const CACHE = 'lifehub-v41';
 try { importScripts('./import-core.js'); } catch (e) {}
 const SHARE_CACHE = 'lifehub-share';
 const BG_CACHE = 'lifehub-bg';
