@@ -336,10 +336,10 @@ const version = fs.readFileSync(new URL('../version.json', import.meta.url), 'ut
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.match(version, /"version": "1\.9\.2"/);
-assert.match(sw, /lifehub-v42/);
+assert.match(version, /"version": "1\.9\.3"/);
+assert.match(sw, /lifehub-v43/);
 assert.match(sw, /\.\/billing-core\.js/);
-assert.match(app, /const APP_VERSION = '1\.9\.2'/);
+assert.match(app, /const APP_VERSION = '1\.9\.3'/);
 assert.match(app, /creditWallet/);
 assert.match(app, /migrateMarketCredits/);
 assert.match(app, /spendCredits\(S\.wallet/);
