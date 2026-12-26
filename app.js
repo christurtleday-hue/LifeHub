@@ -1186,7 +1186,7 @@ function transfer() {
     } });
 }
 async function importTx() {
-  const f = await pickFile('.csv,text/csv'); if (!f) return; if (!S.accounts.length) return toast(t("Add an account first"));
+  const f = await pickFile('.csv,text/csv'); if (!f) return;
   const txt = await readText(f);
   const mapped = ImportCore.parseBankCSV(txt, importDateOpts());
   const result = pushBankRows(mapped.length ? mapped : ImportCore.csvMoneyRows(parseCSV(txt), importDateOpts()), { silent: true });
@@ -2886,10 +2886,36 @@ function editManual(existing, draft) {
     const del = $('#evDel', el); if (del) del.onclick = () => { closeSheet(true); deleteEv(existing.id); };
   });
 }
+function importedRepeatCap(e) {
+  if (e && e.count) return Math.min(Math.max(1, Number(e.count) || 1), 52);
+  if (e && e.until) return 52;
+  return 8;
+}
+function expandImportedEvents(evs) {
+  const out = [];
+  (evs || []).forEach(e => {
+    const base = { ...e, title: e.title || t("Imported event"), notes: e.notes || '', loc: e.loc || '' };
+    if (!e.repeat) { out.push(base); return; }
+    const seriesId = uid();
+    const extra = isoDiff(base.start.slice(0, 10), base.end.slice(0, 10));
+    const cap = importedRepeatCap(e);
+    const until = e.until || '';
+    let day = base.start.slice(0, 10);
+    out.push({ ...base, seriesId, repeat: e.repeat });
+    let n = 1;
+    while (n < cap) {
+      day = nextRepeatDay(day, e.repeat);
+      if (!day || (until && day > until)) break;
+      out.push({ ...base, id: undefined, seriesId, repeat: e.repeat, start: day + base.start.slice(10), end: addDays(day, extra) + base.end.slice(10) });
+      n++;
+    }
+  });
+  return out;
+}
 function pushImportedEvents(evs) {
-  const prepared = (evs || []).map(e => ({ ...e, title: e.title || t("Imported event") }));
+  const prepared = expandImportedEvents(evs);
   const { added, skipped } = ImportCore.dedupeEvents(S.events, prepared);
-  added.forEach(e => S.events.push({ ...e, id: uid(), source: 'import', sourceLabel: 'Imported', auto: false, hidden: false, color: '#475569', reminderMin: 30, notes: '', loc: e.loc || '' }));
+  added.forEach(e => S.events.push({ ...e, id: uid(), source: 'import', sourceLabel: 'Imported', auto: false, hidden: false, color: '#475569', reminderMin: 30, notes: e.notes || '', loc: e.loc || '' }));
   return { added: added.length, skipped, empty: !prepared.length };
 }
 async function importIcs() {
@@ -4044,7 +4070,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -5267,15 +5293,32 @@ function exportFeedback() {
 }
 function parseOFX(text) { return ImportCore.parseOFX(text, todayISO()); }
 function parseQIF(text) { return ImportCore.parseQIF(text, importDateOpts()); }
+let importAccountId = '';
+function importTargetAccount() {
+  const list = S.accounts || [];
+  if (!list.length) return null;
+  return list.find(a => a.id === importAccountId) || list[0];
+}
+function ensureImportAccount() {
+  if (!Array.isArray(S.accounts)) S.accounts = [];
+  const existing = importTargetAccount();
+  if (existing) return existing;
+  const name = t('imp.importedAccount');
+  const acc = { id: uid(), bank: name, name, number: '', balance: 0, currency: homeCurrency(), type: 'transaction', color: `linear-gradient(135deg,${avColor(name)},#0f172a)` };
+  S.accounts.push(acc);
+  importAccountId = acc.id;
+  return acc;
+}
 function pushBankRows(rows, opts) {
-  if (!S.accounts.length) {
-    if (!(opts && opts.silent)) toast(t('imp.needAccount'));
-    return { added: 0, skipped: 0, empty: !(rows && rows.length), needAccount: true, section: 'bank' };
-  }
-  const accountId = S.accounts[0].id;
   const prepared = (rows || []).filter(r => isFinite(r.amount)).map(r => ({ date: r.date || todayISO(), desc: r.desc || 'Imported', amount: r.amount }));
+  if (!prepared.length) {
+    if (!(opts && opts.silent)) toast(t('imp.noneBank'));
+    return { added: 0, skipped: 0, empty: true, section: 'bank' };
+  }
+  const account = ensureImportAccount();
+  const accountId = account.id;
   const { added, skipped } = ImportCore.dedupeTransactions(S.transactions, prepared, accountId);
-  added.forEach(r => { S.transactions.push({ id: uid(), accountId, date: r.date, desc: r.desc, amount: r.amount, currency: acctCurrency(S.accounts[0]), cat: 'Imported' }); });
+  added.forEach(r => { S.transactions.push({ id: uid(), accountId, date: r.date, desc: r.desc, amount: r.amount, currency: acctCurrency(account), cat: 'Imported' }); });
   if (!(opts && opts.silent)) {
     save(); render();
     if (!prepared.length) toast(t('imp.noneBank'));
@@ -5349,7 +5392,7 @@ async function previewImportFile(file) {
   const txt = await incomingText(file);
   const kind = ImportCore.importKind(lower, txt);
   if (kind === 'ics') {
-    const rows = parseICS(txt);
+    const rows = expandImportedEvents(parseICS(txt));
     const { added, skipped } = ImportCore.dedupeEvents(S.events || [], rows);
     return { name, kind, section: 'cal', count: rows.length, added: added.length, skipped };
   }
@@ -5376,7 +5419,7 @@ async function previewImportFile(file) {
         }
       }
     }
-    const acc = ((S.accounts || [])[0]);
+    const acc = importTargetAccount();
     const dedup = ImportCore.dedupeTransactions(S.transactions || [], rows, acc && acc.id);
     return { name, kind, section: 'bank', count: rows.length, added: dedup.added.length, skipped: dedup.skipped };
   }
@@ -5481,7 +5524,14 @@ function looksContact(rows) { return ImportCore.looksContact(rows); }
 function renderImport() {
   const picker = ('contacts' in navigator && 'ContactsManager' in window) ? `<button class="btn full" data-act="pickContacts">${esc(t('imp.contacts'))}</button>` : '';
   const last = lastImportLine ? `<p class="small" id="importLast">${esc(t('imp.lastResult', { summary: lastImportLine }))}</p>` : '';
-  const preview = stagedImportPreview.length ? `<div class="card" id="importPreview"><h3>${esc(t('imp.previewTitle'))}</h3><div class="list">${stagedImportPreview.map(row => `<div class="li"><span class="grow"><b>${esc(row.name)}</b><span>${esc(t('imp.previewItem', { n: row.count, skipped: row.skipped || 0 }))}</span></span></div>`).join('')}</div><button class="btn primary full" data-act="importStaged">${esc(t('imp.previewImport'))}</button><button class="btn full" data-act="importClearStaged" style="margin-top:8px">${esc(t('imp.previewClear'))}</button></div>` : '';
+  const bankPreview = stagedImportPreview.some(row => row.section === 'bank');
+  const accounts = S.accounts || [];
+  const target = importTargetAccount();
+  let accountNote = '';
+  if (bankPreview && !accounts.length) accountNote = `<p class="small" id="importAccountNote">${esc(t('imp.willCreateAccount', { name: t('imp.importedAccount') }))}</p>`;
+  else if (bankPreview && accounts.length === 1) accountNote = `<p class="small" id="importAccountNote">${esc(t('imp.targetAccount', { name: accounts[0].name }))}</p>`;
+  else if (bankPreview && accounts.length > 1) accountNote = `<label class="fld" id="importAccountPick"><span>${esc(t('imp.pickAccount'))}</span><select id="importAccountSel">${accounts.map(a => `<option value="${esc(a.id)}" ${target && target.id === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label><p class="small" id="importAccountNote">${esc(t('imp.targetAccount', { name: (target && target.name) || accounts[0].name }))}</p>`;
+  const preview = stagedImportPreview.length ? `<div class="card" id="importPreview"><h3>${esc(t('imp.previewTitle'))}</h3><div class="list">${stagedImportPreview.map(row => `<div class="li"><span class="grow"><b>${esc(row.name)}</b><span>${esc(t('imp.previewItem', { n: row.count, skipped: row.skipped || 0 }))}</span></span></div>`).join('')}</div>${accountNote}<button class="btn primary full" data-act="importStaged">${esc(t('imp.previewImport'))}</button><button class="btn full" data-act="importClearStaged" style="margin-top:8px">${esc(t('imp.previewClear'))}</button></div>` : '';
   const tasks = S.tasks || [];
   const notes = S.notes || [];
   const taskList = tasks.length ? `<div class="list">${tasks.slice(0, 12).map(item => `<button class="li" data-act="toggleTask" data-id="${esc(item.id)}"><span class="grow"><b>${esc(item.title)}</b><span>${esc(item.done ? t('imp.taskDone') : t('imp.sectionTasks'))}</span></span></button>`).join('')}</div>` : '';
@@ -5513,10 +5563,18 @@ function renderImport() {
     <div class="sec-h"><h2>${esc(t('imp.guideTitle'))}</h2></div>
     <div class="card"><p>${esc(t('imp.guideCal'))}</p><p>${esc(t('imp.guideBank'))}</p><p>${esc(t('imp.guideHealth'))}</p></div>`;
   return { html: screen({ title: t('imp.title'), back: '#/settings', body }), after() {
-    const z = $('#importDrop'); if (!z) return;
-    z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
-    z.ondragleave = () => z.classList.remove('over');
-    z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); stageImportFiles(e.dataTransfer.files); };
+    const z = $('#importDrop'); if (z) {
+      z.ondragover = e => { e.preventDefault(); z.classList.add('over'); };
+      z.ondragleave = () => z.classList.remove('over');
+      z.ondrop = e => { e.preventDefault(); z.classList.remove('over'); stageImportFiles(e.dataTransfer.files); };
+    }
+    const sel = $('#importAccountSel');
+    if (sel) sel.onchange = async () => {
+      importAccountId = sel.value;
+      stagedImportPreview = [];
+      for (const file of stagedImportFiles) stagedImportPreview.push(await previewImportFile(file));
+      render();
+    };
   } };
 }
 setInterval(() => {

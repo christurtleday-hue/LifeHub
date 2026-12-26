@@ -107,6 +107,60 @@ const allDay = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART;VALUE=DATE:20261216\nS
 assert.equal(allDay[0].allDay, true);
 assert.equal(allDay[0].start, '2026-12-16T00:00');
 
+/* 1.9.2 real-world ICS fidelity */
+const lfFolded = [
+  'BEGIN:VEVENT',
+  'DTSTART:20261216T090000',
+  'DTEND:20261216T100000',
+  'SUMMARY:Weekly planning session with the whole',
+  '  team',
+  'DESCRIPTION:Bring notes\\, slides\\; and a',
+  '  laptop',
+  'LOCATION:Room 4\\, Level 2',
+  'END:VEVENT'
+].join('\n');
+const lfRows = Time.parseIcsEvents(lfFolded, 'UTC');
+assert.equal(lfRows.length, 1);
+assert.equal(lfRows[0].title, 'Weekly planning session with the whole team');
+assert.equal(lfRows[0].notes, 'Bring notes, slides; and a laptop');
+assert.equal(lfRows[0].loc, 'Room 4, Level 2');
+
+const crlfFolded = [
+  'BEGIN:VEVENT',
+  'DTSTART:20261216T090000',
+  'SUMMARY:Standup with',
+  '\t the crew',
+  'DESCRIPTION:Line one\\nLine two\\\\done',
+  'END:VEVENT'
+].join('\r\n');
+const crlfRows = Time.parseIcsEvents(crlfFolded, 'UTC');
+assert.equal(crlfRows[0].title, 'Standup with the crew');
+assert.equal(crlfRows[0].notes, 'Line one\nLine two\\done');
+
+const langSummary = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000\nSUMMARY;LANGUAGE=en:Clinic visit\nDESCRIPTION;LANGUAGE=en:Ask about results\nEND:VEVENT', 'UTC');
+assert.equal(langSummary[0].title, 'Clinic visit');
+assert.equal(langSummary[0].notes, 'Ask about results');
+
+const prefixTrap = Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000\nSUMMARYX:Wrong\nSUMMARY:Right title\nEND:VEVENT', 'UTC');
+assert.equal(prefixTrap[0].title, 'Right title');
+
+function rruleEvent(rule) {
+  return Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000\nSUMMARY:Repeat\nRRULE:' + rule + '\nEND:VEVENT', 'UTC')[0];
+}
+assert.equal(rruleEvent('FREQ=DAILY').repeat, 'daily');
+assert.equal(rruleEvent('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR').repeat, 'weekdays');
+assert.equal(rruleEvent('FREQ=WEEKLY;INTERVAL=2').repeat, 'fortnightly');
+assert.equal(rruleEvent('FREQ=WEEKLY').repeat, 'weekly');
+assert.equal(rruleEvent('FREQ=MONTHLY').repeat, 'monthly');
+assert.equal(rruleEvent('FREQ=YEARLY').repeat, 'yearly');
+const untilRow = rruleEvent('FREQ=WEEKLY;UNTIL=20270301T000000Z');
+assert.equal(untilRow.repeat, 'weekly');
+assert.equal(untilRow.until, '2027-03-01');
+const countRow = rruleEvent('FREQ=DAILY;COUNT=10');
+assert.equal(countRow.repeat, 'daily');
+assert.equal(countRow.count, 10);
+assert.equal(Time.parseIcsEvents('BEGIN:VEVENT\nDTSTART:20261216T090000\nSUMMARY:Once\nEND:VEVENT', 'UTC')[0].repeat || '', '');
+
 const stored = [{ id: 'a', start: '2026-12-16T09:00', end: '2026-12-16T10:00' }];
 assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'keep'), 'Australia/Hobart');
 assert.equal(Time.nextHomeZone('Australia/Hobart', 'Europe/London', 'none'), 'Australia/Hobart');
@@ -247,9 +301,9 @@ assert.equal(travelFn.includes('clock.travelBody'), false);
 assert.equal(travelFn.includes('yesR'), false);
 assert.equal(travelFn.includes('noR'), false);
 assert.equal(travelFn.includes('applyDeviceZone'), true);
-assert.match(appSrc, /const APP_VERSION = '1\.9\.1'/);
-assert.equal(JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version, '1.9.1');
-assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /const CACHE = 'lifehub-v41'/);
+assert.match(appSrc, /const APP_VERSION = '1\.9\.2'/);
+assert.equal(JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8')).version, '1.9.2');
+assert.match(fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), /const CACHE = 'lifehub-v42'/);
 
 if (process.env.LH_TZ_CHILD) {
   const want = {
