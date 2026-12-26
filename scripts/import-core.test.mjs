@@ -33,6 +33,34 @@ assert.deepEqual(core.parseICS('BEGIN:VCALENDAR\nEND:VCALENDAR', 'UTC'), []);
 assert.deepEqual(core.parseICS('', 'UTC'), []);
 assert.equal(Time.parseIcsEvents(ICS, 'Australia/Hobart').length, 2);
 
+const foldedIcs = [
+  'BEGIN:VCALENDAR',
+  'BEGIN:VEVENT',
+  'DTSTART:20261220T090000',
+  'DTEND:20261220T100000',
+  'SUMMARY;LANGUAGE=en:Team standup',
+  'DESCRIPTION:Agenda\\n1. Updates\\, blockers\\; risks',
+  'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20270116T000000Z',
+  'LOCATION:Office',
+  'END:VEVENT',
+  'END:VCALENDAR'
+].join('\n');
+const foldedRows = core.parseICS(foldedIcs, 'Australia/Hobart');
+assert.equal(foldedRows.length, 1);
+assert.equal(foldedRows[0].title, 'Team standup');
+assert.equal(foldedRows[0].notes, 'Agenda\n1. Updates, blockers; risks');
+assert.equal(foldedRows[0].repeat, 'weekdays');
+assert.equal(foldedRows[0].until, '2027-01-16');
+assert.equal(foldedRows[0].loc, 'Office');
+assert.equal(core.parseICS('BEGIN:VEVENT\nDTSTART:20261220T090000\nSUMMARY:Once\nDESCRIPTION:Hi\nEND:VEVENT', 'UTC')[0].notes, 'Hi');
+assert.equal(core.parseICS('BEGIN:VEVENT\nDTSTART:20261220T090000\nSUMMARY:Fortnight\nRRULE:FREQ=WEEKLY;INTERVAL=2\nEND:VEVENT', 'UTC')[0].repeat, 'fortnightly');
+const stillDeduped = core.dedupeEvents(
+  [{ title: 'Team standup', start: '2026-12-20T09:00' }],
+  foldedRows
+);
+assert.equal(stillDeduped.added.length, 0);
+assert.equal(stillDeduped.skipped, 1);
+
 const VCF = [
   'BEGIN:VCARD',
   'VERSION:3.0',

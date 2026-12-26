@@ -72,13 +72,20 @@
   function parseICS(text, zone) {
     const Time = timeApi();
     if (!Time || typeof Time.parseIcsEvents !== 'function') return [];
-    return Time.parseIcsEvents(text, zone).map(e => ({
-      title: e.title || '',
-      start: e.start,
-      end: e.end,
-      allDay: !!e.allDay,
-      loc: e.loc || ''
-    }));
+    return Time.parseIcsEvents(text, zone).map(e => {
+      const row = {
+        title: e.title || '',
+        start: e.start,
+        end: e.end,
+        allDay: !!e.allDay,
+        loc: e.loc || '',
+        notes: e.notes || ''
+      };
+      if (e.repeat) row.repeat = e.repeat;
+      if (e.until) row.until = e.until;
+      if (e.count) row.count = e.count;
+      return row;
+    });
   }
 
   function parseVCard(text) {

@@ -560,8 +560,8 @@ const inventoryEnd = app.indexOf('function listingsCard(', inventoryStart);
 const inventoryFn = app.slice(inventoryStart, inventoryEnd);
 assert.match(inventoryFn, /earlyBirdWindow/);
 assert.match(inventoryFn, /lvl\.earlybird\.when/);
-assert.match(version, /"version": "1\.9\.1"/);
-assert.match(sw, /lifehub-v41/);
-assert.match(app, /const APP_VERSION = '1\.9\.1'/);
+assert.match(version, /"version": "1\.9\.2"/);
+assert.match(sw, /lifehub-v42/);
+assert.match(app, /const APP_VERSION = '1\.9\.2'/);
 
 console.log('levelup-core tests passed');

@@ -136,17 +136,56 @@
     const t = Math.min(bits[0] * 60 + (bits[1] || 0) + mins, 23 * 60 + 59);
     return pad(Math.floor(t / 60)) + ':' + pad(t % 60);
   }
+  function unfoldIcs(text) {
+    return String(text || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  }
+  function unescapeIcs(value) {
+    return String(value || '').replace(/\\([\\;,nN])/g, (_, ch) => (ch === 'n' || ch === 'N') ? '\n' : ch);
+  }
+  function icsProp(lines, name) {
+    const key = String(name || '').toUpperCase();
+    const ln = (lines || []).find(l => {
+      const u = String(l || '').toUpperCase();
+      return u.startsWith(key + ':') || u.startsWith(key + ';');
+    });
+    if (!ln) return '';
+    const i = ln.indexOf(':');
+    return i < 0 ? '' : unescapeIcs(ln.slice(i + 1).trim());
+  }
+  function parseIcsRrule(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const parts = {};
+    text.split(';').forEach(bit => {
+      const i = bit.indexOf('=');
+      if (i < 0) return;
+      parts[bit.slice(0, i).trim().toUpperCase()] = bit.slice(i + 1).trim();
+    });
+    const freq = String(parts.FREQ || '').toUpperCase();
+    const interval = Number(parts.INTERVAL || 1) || 1;
+    const days = String(parts.BYDAY || '').toUpperCase().split(',').map(d => d.replace(/^[+-]?\d+/, '').trim()).filter(Boolean);
+    const weekdays = days.length === 5 && ['MO', 'TU', 'WE', 'TH', 'FR'].every(d => days.indexOf(d) >= 0);
+    let repeat = '';
+    if (freq === 'DAILY') repeat = 'daily';
+    else if (freq === 'WEEKLY' && weekdays) repeat = 'weekdays';
+    else if (freq === 'WEEKLY' && interval === 2) repeat = 'fortnightly';
+    else if (freq === 'WEEKLY') repeat = 'weekly';
+    else if (freq === 'MONTHLY') repeat = 'monthly';
+    else if (freq === 'YEARLY') repeat = 'yearly';
+    if (!repeat) return null;
+    const out = { repeat };
+    const count = Number(parts.COUNT);
+    if (Number.isFinite(count) && count >= 1) out.count = count;
+    const until = String(parts.UNTIL || '').match(/(\d{4})(\d{2})(\d{2})/);
+    if (until) out.until = until[1] + '-' + until[2] + '-' + until[3];
+    return out;
+  }
   function parseIcsEvents(text, zone) {
     const out = [];
     const z = validZone(zone) ? zone : 'UTC';
-    String(text || '').replace(/\r\n[ \t]/g, '').split(/BEGIN:VEVENT/i).slice(1).forEach(block => {
+    unfoldIcs(text).split(/BEGIN:VEVENT/i).slice(1).forEach(block => {
       const lines = block.split(/END:VEVENT/i)[0].split(/\r?\n/);
-      const val = k => {
-        const ln = lines.find(l => l.toUpperCase().startsWith(k));
-        if (!ln) return '';
-        const i = ln.indexOf(':');
-        return i < 0 ? '' : ln.slice(i + 1).trim().replace(/\\n/gi, ' ').replace(/\\,/g, ',');
-      };
+      const val = k => icsProp(lines, k);
       const a = readIcsStamp(val('DTSTART'), z);
       if (!a) return;
       const b = val('DTEND') ? readIcsStamp(val('DTEND'), z) : null;
@@ -162,7 +201,14 @@
         end = b && !b.allDay ? b.date + 'T' + b.time : span(a.date, a.time, plusMinutes(a.time, 60)).end;
         if (end <= start) end = addDays(a.date, 1) + 'T' + (b && b.time ? b.time : a.time);
       }
-      out.push({ title: val('SUMMARY') || '', start, end, allDay, loc: val('LOCATION') });
+      const row = { title: val('SUMMARY') || '', start, end, allDay, loc: val('LOCATION'), notes: val('DESCRIPTION') };
+      const rule = parseIcsRrule(val('RRULE'));
+      if (rule) {
+        row.repeat = rule.repeat;
+        if (rule.until) row.until = rule.until;
+        if (rule.count) row.count = rule.count;
+      }
+      out.push(row);
     });
     return out;
   }
@@ -278,7 +324,7 @@
 
   return {
     deviceZone, validZone, parts, dayISO, addDays, wallToUtc, reminderUtc, span, makeTimed,
-    calendarDate, readIcsStamp, parseIcsEvents, nextHomeZone, formatDate, formatTime, clockText,
+    calendarDate, readIcsStamp, parseIcsEvents, parseIcsRrule, nextHomeZone, formatDate, formatTime, clockText,
     zoneChange, rememberKeep, regionForZone, regionFollowsDevice, applyDeviceZone
   };
 });
