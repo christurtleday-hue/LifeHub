@@ -20,7 +20,7 @@ jobs:
 
       - name: Syntax check root JavaScript
         run: |
-          for f in app.js billing-core.js friends-core.js friends.js i18n.js import-core.js levelup-core.js places-map.js safety.js sw.js time-core.js; do
+          for f in app.js billing-core.js friends-core.js friends.js i18n.js import-core.js levelup-core.js lock-core.js places-map.js safety.js sw.js time-core.js; do
             node --check "$f"
           done
 
@@ -41,3 +41,6 @@ jobs:
 
       - name: Time core tests
         run: node scripts/time-core.test.mjs
+
+      - name: Lock public tests
+        run: node scripts/lock-public.test.mjs

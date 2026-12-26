@@ -10,6 +10,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const Time = window.LifeHubTime;
 const ImportCore = window.LifeHubImportCore;
 const Billing = window.LifeHubBillingCore;
+const LockCore = window.LifeHubLockCore;
 function homeZone() {
   const z = S && S.profile && S.profile.homeZone;
   if (z && Time.validZone(z)) return z;
@@ -237,12 +238,29 @@ function save() {
   meta.name = (S.profile && S.profile.name) || meta.name || '';
   meta.color = (S.profile && S.profile.color) || meta.color || COLORS[0];
   meta.region = (S.profile && S.profile.region) || meta.region || 'AU';
+  if (LockCore) meta.public = LockCore.lockPublicFromState(S);
   writeMeta(meta);
+  lockView = meta.public || lockView;
   const put = value => { if (gen !== saveGen) return; try { localStorage.setItem(pkey('data', id), value); } catch (e) { toast(t('toast.storage')); } };
   if (key) sealText(key, text).then(box => put('LH1:' + JSON.stringify(box))).catch(() => toast(t('toast.storage')));
   else put(text);
 }
 let unlocked = false;
+let lockView = null;
+function viewState() {
+  if (S) return S;
+  if (lockView) return lockView;
+  if (LockCore) return LockCore.lockPublicFallback(metaOf(activeId) || {});
+  return { profile: { name: '', region: 'AU' }, medical: { showOnLock: false, allergies: [], conditions: [], medications: [], doctor: {}, medicare: {}, notes: '' }, contacts: [], sample: false };
+}
+function rememberLockView(state, id) {
+  if (!LockCore || !state) return;
+  lockView = LockCore.lockPublicFromState(state);
+  if (!id || !lockView) return;
+  const meta = metaOf(id) || { id };
+  meta.public = lockView;
+  writeMeta(meta);
+}
 let lastAct = Date.now();
 function touchSession() { lastAct = Date.now(); if (unlocked && activeId && !(metaOf(activeId) || {}).lock) { try { sessionStorage.setItem('lh.session.' + activeId, JSON.stringify({ t: lastAct })); } catch (e) {} } }
 function restoreSession() {
@@ -276,7 +294,7 @@ async function hydrate(id) {
   profileKey = null;
   if (typeof loadCalView === 'function') loadCalView();
   const raw = localStorage.getItem(pkey('data', id));
-  if (isEnc(raw)) { S = null; unlocked = false; }
+  if (isEnc(raw)) { S = null; unlocked = false; lockView = (metaOf(id) || {}).public || null; }
   else {
     try { S = raw ? JSON.parse(raw) : null; } catch (e) { S = null; }
     restoreSession();
@@ -332,7 +350,7 @@ async function eraseProfile(id) {
   await deleteDb(mediaName(id));
   registry.ids = (registry.ids || []).filter(x => x !== id);
   if (activeId === id) {
-    profileKey = null; S = null; unlocked = false;
+    profileKey = null; S = null; unlocked = false; lockView = null;
     activeId = registry.ids[0] || '';
     registry.active = activeId;
     if (activeId) await hydrate(activeId);
@@ -341,7 +359,7 @@ async function eraseProfile(id) {
   publishProfile();
 }
 
-const region = () => REGIONS[(S && S.profile && S.profile.region) || (metaOf(activeId) || {}).region] || REGIONS.AU;
+const region = () => REGIONS[(viewState().profile && viewState().profile.region) || (metaOf(activeId) || {}).region] || REGIONS.AU;
 const REGION_CURRENCY = {
   AU: 'AUD', NZ: 'NZD', US: 'USD', GB: 'GBP', CA: 'CAD', IE: 'EUR', DE: 'EUR', FR: 'EUR', IT: 'EUR', ES: 'EUR', NL: 'EUR', BE: 'EUR', AT: 'EUR', PT: 'EUR', FI: 'EUR', GR: 'EUR', LU: 'EUR', SI: 'EUR', SK: 'EUR', EE: 'EUR', LV: 'EUR', LT: 'EUR', MT: 'EUR', CY: 'EUR', HR: 'EUR',
   JP: 'JPY', KR: 'KRW', IN: 'INR', BR: 'BRL', MX: 'MXN', CN: 'CNY', HK: 'HKD', TW: 'TWD', SG: 'SGD', MY: 'MYR', TH: 'THB', ID: 'IDR', PH: 'PHP', VN: 'VND',
@@ -669,6 +687,7 @@ function applyKept(fresh, kept) {
 let toastT;
 const TOAST_KINDS = ['aurora', 'glow', 'spark', 'confetti'];
 function toast(msg, kind) { const el = $('#toast'); if (!el) return; el.textContent = msg; TOAST_KINDS.forEach(k => el.classList.toggle(k, k === kind)); el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => { el.classList.remove('show'); TOAST_KINDS.forEach(k => el.classList.remove(k)); }, 2600); }
+function hideToast() { const el = $('#toast'); if (!el) return; clearTimeout(toastT); el.classList.remove('show'); TOAST_KINDS.forEach(k => el.classList.remove(k)); }
 let sheetClose = null;
 function openSheet(html, onMount, onClose) {
   closeSheet(true);
@@ -775,7 +794,9 @@ async function installPin(pin, dataKey) {
   const meta = metaOf(activeId) || { id: activeId, name: S.profile.name, color: (S.profile && S.profile.color) || COLORS[0], region: S.profile.region || 'AU', created: Date.now() };
   meta.name = S.profile.name;
   meta.lock = { iters: PIN_ITERS, len: String(pin).length, pinSalt, pinWrap: await wrapRaw(pinK, dataKey), recSalt, recWrap: await wrapRaw(recK, dataKey) };
+  if (LockCore) meta.public = LockCore.lockPublicFromState(S);
   writeMeta(meta);
+  lockView = meta.public || lockView;
   profileKey = dataKey;
   S.auth = { method: 'pin', pinLen: String(pin).length, enc: true };
   const box = await sealText(dataKey, JSON.stringify(S));
@@ -869,7 +890,7 @@ function authorize(reason) {
   });
 }
 function unlock() { unlocked = true; touchSession(); checkReminders(); if (!location.hash || location.hash === '#/' || location.hash === '#/lock') location.hash = '#/home'; else render(); }
-function lock() { invalidateCache(); unlocked = false; profileKey = null; if ((metaOf(activeId) || {}).lock) S = null; try { sessionStorage.removeItem('lh.session.' + activeId); } catch (e) {} closeSheet(true); render(); }
+function lock() { invalidateCache(); hideToast(); unlocked = false; if (S) rememberLockView(S, activeId); profileKey = null; if ((metaOf(activeId) || {}).lock) S = null; try { sessionStorage.removeItem('lh.session.' + activeId); } catch (e) {} closeSheet(true); render(); }
 
 /* ---------- layout ---------- */
 function legalFooter() {
@@ -881,7 +902,8 @@ function screen({ title, back = '#/home', body, right = '', cls = '', demo = '' 
 }
 const demoNote = txt => `<div class="notice">${ic('alert', 18)}<div>${txt}</div></div>`;
 function demoBar() {
-  if (!S || !S.sample) return '';
+  const st = viewState();
+  if (!st || !st.sample) return '';
   return `<button class="demobar" data-act="leaveDemo"><span>${esc(t('demo.using'))}</span><b>${esc(t('demo.startOwn'))}</b></button>`;
 }
 
@@ -959,7 +981,8 @@ function renderLock() {
   const first = esc((name || '').split(' ')[0]);
   const unlockUI = m === 'pin' ? keypadHTML() : m === 'password' ? `<form id="lockPw"><label class="fld"><span>${esc(t("Password"))}</span><input type="password" name="pw" autocomplete="current-password"></label><button class="btn primary full">${esc(t("Unlock"))}</button></form>`
     : `<button class="btn primary full" data-act="lockAuth">${m === 'passkey' ? ic('finger', 20) + ' ' + t('auth.unlockPasskey') : t('prof.continue')}</button>`;
-  const emerg = S ? `<a class="btn redb" href="#/emergency">${ic('alert', 18)} ${esc(t('lock.emergency'))}</a><a class="btn" href="#/medical-id" style="color:var(--red)">${ic('cross', 18)} ${esc(t('lock.medicalId'))}</a>`
+  const view = viewState();
+  const emerg = view ? `<a class="btn redb" href="#/emergency">${ic('alert', 18)} ${esc(t('lock.emergency'))}</a><a class="btn" href="#/medical-id" style="color:var(--red)">${ic('cross', 18)} ${esc(t('lock.medicalId'))}</a>`
     : `<a class="btn redb" href="tel:${region().primary}">${ic('phone', 18)} ${esc(t('onb.call', { num: region().primary }))}</a>`;
   return `<div class="lock"><div class="logo" style="width:64px;height:64px;border-radius:18px">${pav(name, meta.color || (S && S.profile && S.profile.color), 64)}</div><h1>${esc(t('prof.hi', { name: first }))}</h1><p class="lead">${m === 'pin' ? t('prof.enterPin') : t("LifeHub is locked")}</p>${enc ? `<p class="small muted">${esc(t('prof.pinOn'))}</p>` : ''}${unlockUI}<div class="spacer"></div>
     <div class="lock-emerg">${emerg}</div>
@@ -1067,18 +1090,21 @@ function renderSearch() {
 
 /* ---------- emergency ---------- */
 function renderEmergency() {
-  const r = region(); const ice = S.contacts.filter(c => c.ice && !c.blocked);
+  const st = viewState();
+  const r = region(); const ice = (st.contacts || []).filter(c => c.ice && !c.blocked);
+  const regionCode = (st.profile && st.profile.region) || 'AU';
+  const locked = profileLocked();
   const [main, ...rest] = r.services;
   const body = `
-  <label class="fld" style="margin-bottom:12px"><span>${esc(t('emerg.region'))}</span><select data-change="setRegion" aria-label="${esc(t('emerg.region'))}">${Object.entries(REGIONS).map(([k, x]) => `<option value="${k}" ${k === S.profile.region ? 'selected' : ''}>${x.flag} ${esc(regionLabel(k))}</option>`).join('')}</select></label>
-  <a class="sos" href="${telHref(main.num)}" aria-label="${esc(t('common.call'))} ${main.num} ${esc(svcField(S.profile.region, 0, 'name', main.name))}"><span class="grow"><span class="num">${main.num}</span><small>${esc(svcField(S.profile.region, 0, 'name', main.name))}<br>${esc(svcField(S.profile.region, 0, 'desc', main.desc))}</small></span><span class="callbtn">${ic('phone', 30, 2.4)}</span></a>
+  <label class="fld" style="margin-bottom:12px"><span>${esc(t('emerg.region'))}</span><select data-change="setRegion" aria-label="${esc(t('emerg.region'))}" ${locked ? 'disabled' : ''}>${Object.entries(REGIONS).map(([k, x]) => `<option value="${k}" ${k === regionCode ? 'selected' : ''}>${x.flag} ${esc(regionLabel(k))}</option>`).join('')}</select></label>
+  <a class="sos" href="${telHref(main.num)}" aria-label="${esc(t('common.call'))} ${main.num} ${esc(svcField(regionCode, 0, 'name', main.name))}"><span class="grow"><span class="num">${main.num}</span><small>${esc(svcField(regionCode, 0, 'name', main.name))}<br>${esc(svcField(regionCode, 0, 'desc', main.desc))}</small></span><span class="callbtn">${ic('phone', 30, 2.4)}</span></a>
   <div class="qgrid"><button class="qbtn" data-act="shareLoc">${ic('pin', 26)}${esc(t("Share my location"))}<span>${esc(t("Send a maps link"))}</span></button><a class="qbtn" href="#/medical-id">${ic('cross', 26)}${esc(t("Medical ID"))}<span>${esc(t("Allergies, blood type, meds"))}</span></a></div>
   <div id="locBox"></div>
-  <div class="sec-h"><h2>${esc(t("Emergency contacts (ICE)"))}</h2><a class="linkbtn" href="#/contacts">${esc(t("Manage"))}</a></div>
+  <div class="sec-h"><h2>${esc(t("Emergency contacts (ICE)"))}</h2>${locked ? '' : `<a class="linkbtn" href="#/contacts">${esc(t("Manage"))}</a>`}</div>
   <div class="list">${ice.length ? ice.map(c => `<div class="li">${av(c.name)}<span class="grow"><b>${esc(c.name)}</b><span>${esc(c.relation || '')} · ${esc(c.phone)}</span></span><a class="callbtn sm" href="${telHref(c.phone)}" aria-label="Call ${esc(c.name)}">${ic('phone', 20)}</a></div>`).join('') : "<p class=\"empty\">" + esc(t("No emergency contacts yet. Open a contact and turn on \"Emergency contact\".")) + "</p>"}</div>
   <div class="sec-h"><h2>Other services · ${r.flag} ${r.name}</h2></div>
-  <div class="list">${rest.map((s, idx) => { const i = idx + 1; return `<div class="li"><span class="grow"><b>${esc(svcField(S.profile.region, i, 'name', s.name))}</b><span>${esc(svcField(S.profile.region, i, 'desc', s.desc))}</span></span><span class="num-pill">${esc(s.disp || s.num)}</span><a class="callbtn sm" href="${telHref(s.num)}" aria-label="${esc(t('common.call'))} ${esc(svcField(S.profile.region, i, 'name', s.name))}">${ic('phone', 20)}</a></div>`; }).join('')}</div>
-  <p class="footnote">${esc(t('emerg.foot', { num: r.primary, place: regionLabel(S.profile.region) }))}</p>`;
+  <div class="list">${rest.map((s, idx) => { const i = idx + 1; return `<div class="li"><span class="grow"><b>${esc(svcField(regionCode, i, 'name', s.name))}</b><span>${esc(svcField(regionCode, i, 'desc', s.desc))}</span></span><span class="num-pill">${esc(s.disp || s.num)}</span><a class="callbtn sm" href="${telHref(s.num)}" aria-label="${esc(t('common.call'))} ${esc(svcField(regionCode, i, 'name', s.name))}">${ic('phone', 20)}</a></div>`; }).join('')}</div>
+  <p class="footnote">${esc(t('emerg.foot', { num: r.primary, place: regionLabel(regionCode) }))}</p>`;
   return screen({ title: t('emerg.title'), back: unlocked ? '#/home' : '#/lock', body, cls: 'red' });
 }
 function shareLocation() {
@@ -1130,19 +1156,23 @@ function editMedItem(key, id) {
     onSave: v => { if (x) Object.assign(x, v); else arr.push({ id: uid(), ...v }); }, danger: x ? { label: 'Delete', fn: () => S.medical[key] = arr.filter(i => i.id !== id) } : null });
 }
 function renderMedicalID() {
-  const m = S.medical, locked = !unlocked;
+  const st = viewState();
+  const m = st.medical || { showOnLock: false, allergies: [], conditions: [], medications: [], doctor: {}, medicare: {}, notes: '' };
+  const locked = !unlocked || profileLocked();
   if (locked && !m.showOnLock) return screen({ title: t('med.id'), back: '#/lock', cls: 'red', body: '<p class="empty">' + esc(t('med.hidden')) + '</p>' });
-  const ice = S.contacts.filter(c => c.ice && !c.blocked);
-  const mc = m.medicare.number ? (locked ? '•••• ' + m.medicare.number.replace(/\s/g, '').slice(-4) : m.medicare.number) : '';
-  const body = `<div class="mid-hero"><small>${esc(t("Medical ID"))}</small><h2>${esc(S.profile.name)}</h2><div class="row"><div><small>${esc(t("Blood"))}</small><b>${esc(m.bloodType || '—')}</b></div><div><small>${esc(t("Organ donor"))}</small><b>${m.organDonor ? 'Yes' : 'No'}</b></div>${mc ? `<div><small>${S.profile.region === 'AU' ? 'Medicare' : t("Health ID")}</small><b style="font-size:1rem">${esc(mc)}</b></div>` : ''}</div></div>
-  <div class="card"><h3 class="red">${ic('alert', 18)} ${esc(t("Allergies"))}</h3>${m.allergies.length ? m.allergies.map(a => `<div style="margin:4px 0"><b>${esc(a.name)}</b> <span class="tag ${/severe|anaph/i.test(a.severity) ? 'red' : ''}">${esc(a.severity)}</span><div class="small muted">${esc(a.reaction)}</div></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
-  <div class="card"><h3>${esc(t("Conditions"))}</h3>${m.conditions.length ? m.conditions.map(a => `<div><b>${esc(a.name)}</b> <span class="small muted">${esc(a.notes)}</span></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
-  <div class="card"><h3>${esc(t("Medications"))}</h3>${m.medications.length ? m.medications.map(a => `<div><b>${esc(a.name)}</b> <span class="small muted">${esc(a.dose)}</span></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
+  const ice = (st.contacts || []).filter(c => c.ice && !c.blocked);
+  const medicare = m.medicare || {};
+  const mc = medicare.number ? (locked ? '•••• ' + String(medicare.number).replace(/\s/g, '').slice(-4) : medicare.number) : '';
+  const regionCode = (st.profile && st.profile.region) || 'AU';
+  const body = `<div class="mid-hero"><small>${esc(t("Medical ID"))}</small><h2>${esc((st.profile && st.profile.name) || '')}</h2><div class="row"><div><small>${esc(t("Blood"))}</small><b>${esc(m.bloodType || '—')}</b></div><div><small>${esc(t("Organ donor"))}</small><b>${m.organDonor ? 'Yes' : 'No'}</b></div>${mc ? `<div><small>${regionCode === 'AU' ? 'Medicare' : t("Health ID")}</small><b style="font-size:1rem">${esc(mc)}</b></div>` : ''}</div></div>
+  <div class="card"><h3 class="red">${ic('alert', 18)} ${esc(t("Allergies"))}</h3>${(m.allergies || []).length ? m.allergies.map(a => `<div style="margin:4px 0"><b>${esc(a.name)}</b> <span class="tag ${/severe|anaph/i.test(a.severity) ? 'red' : ''}">${esc(a.severity)}</span><div class="small muted">${esc(a.reaction)}</div></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
+  <div class="card"><h3>${esc(t("Conditions"))}</h3>${(m.conditions || []).length ? m.conditions.map(a => `<div><b>${esc(a.name)}</b> <span class="small muted">${esc(a.notes)}</span></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
+  <div class="card"><h3>${esc(t("Medications"))}</h3>${(m.medications || []).length ? m.medications.map(a => `<div><b>${esc(a.name)}</b> <span class="small muted">${esc(a.dose)}</span></div>`).join('') : "<span class=\"muted\">" + esc(t("None recorded")) + "</span>"}</div>
   ${m.notes ? `<div class="card"><h3>Notes</h3>${esc(m.notes)}</div>` : ''}
   <div class="sec-h"><h2>${esc(t("Emergency contacts"))}</h2></div><div class="list">${ice.length ? ice.map(c => `<div class="li">${av(c.name)}<span class="grow"><b>${esc(c.name)}</b><span>${esc(c.relation)}</span></span><a class="callbtn sm" href="${telHref(c.phone)}" aria-label="Call ${esc(c.name)}">${ic('phone', 20)}</a></div>`).join('') : "<p class=\"empty\">" + esc(t("None")) + "</p>"}
-  ${m.doctor.name ? `<div class="li">${ic('cross')}<span class="grow"><b>${esc(m.doctor.name)}</b><span>Doctor</span></span>${m.doctor.phone ? `<a class="callbtn sm" href="${telHref(m.doctor.phone)}">${ic('phone', 20)}</a>` : ''}</div>` : ''}</div>
-  ${unlocked ? '<a class="btn full" href="#/medical">' + ic('edit', 18) + ' Edit medical details</a>' : ''}`;
-  return screen({ title: t('med.id'), back: unlocked ? '#/medical' : '#/lock', cls: 'red', body });
+  ${(m.doctor && m.doctor.name) ? `<div class="li">${ic('cross')}<span class="grow"><b>${esc(m.doctor.name)}</b><span>Doctor</span></span>${m.doctor.phone ? `<a class="callbtn sm" href="${telHref(m.doctor.phone)}">${ic('phone', 20)}</a>` : ''}</div>` : ''}</div>
+  ${unlocked && !profileLocked() ? '<a class="btn full" href="#/medical">' + ic('edit', 18) + ' Edit medical details</a>' : ''}`;
+  return screen({ title: t('med.id'), back: unlocked && !profileLocked() ? '#/medical' : '#/lock', cls: 'red', body });
 }
 
 /* ---------- banking ---------- */
@@ -2506,7 +2536,7 @@ function announceConflicts() {
   S.cal.notices.unshift({ id: uid(), text: shown.length === 1 ? t('cal.overlapsPair', { a: shown[0].a.title, b: shown[0].b.title }) : text, t: Date.now(), k: shown[0].sig });
   if (S.cal.notices.length > 30) S.cal.notices.length = 30;
   save();
-  setTimeout(() => toast(shown.length === 1 ? t('cal.overlapsPair', { a: shown[0].a.title, b: shown[0].b.title }) : text), 350);
+  setTimeout(() => { if (unlocked && S) toast(shown.length === 1 ? t('cal.overlapsPair', { a: shown[0].a.title, b: shown[0].b.title }) : text); }, 350);
   if ('Notification' in window && Notification.permission === 'granted') showSwNotification(t('cal.overlapTitle'), { body: detail || text, tag: 'lifehub-overlap' });
 }
 function checkEventReminders() {
@@ -4070,7 +4100,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.9.2';
+const APP_VERSION = '1.9.3';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -5633,10 +5663,11 @@ function render() {
   if (pinReset && unlocked && S) { stopNearbyWatch(); app.innerHTML = renderNewPin(); afterNewPin(); return; }
   if (creating || !activeId) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
   const path = (location.hash || '#/home').slice(1) || '/home';
-  if (profileLocked() && !(S && PUBLIC.includes(path))) { stopNearbyWatch(); app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
-  if (!S) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
+  if (profileLocked() && !PUBLIC.includes(path)) { stopNearbyWatch(); hideToast(); app.innerHTML = renderLock(); afterLock(); lastPath = '/lock'; return; }
+  if (!S && !profileLocked()) { stopNearbyWatch(); app.innerHTML = renderOnboarding(); afterOnboarding(); return; }
   if (obHandoff && unlocked) { stopNearbyWatch(); app.innerHTML = renderImportHandoff(); return; }
-  ensurePlan(); if (S && S.auth) ensureHub(); if (S) ensureExtras(); applyPrefs();
+  if (S) { ensurePlan(); if (S.auth) ensureHub(); ensureExtras(); }
+  applyPrefs();
   maybeDelete();
   if (path !== '/banking/pay' && pay && pay.step !== 'tap') pay = null;
   for (const [re, fn] of ROUTES) { const m = path.match(re); if (m) { const out = (isPremium() && routeCache.get(path)) || fn(...m.slice(1)); if (isPremium() && PRELOAD.includes(path)) routeCache.delete(path); if (out === '') { if (path !== '/levelup') stopNearbyWatch(); return; } if (!(path === '/levelup' && S && S.settings && S.settings.testPlaces && !document.hidden)) stopNearbyWatch(); app.innerHTML = typeof out === 'string' ? out : out.html; if (out.after) out.after(); if (path !== lastPath) { window.scrollTo(0, 0); lastPath = path; } if (path === '/home') { mountAds(); preloadSections(); } if (unlocked) announceConflicts(); return; } }
@@ -5975,7 +6006,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]'); if (!el) return;
   invalidateCache();
   if (el.dataset.change === 'glass') { if (!isPremium()) { el.checked = false; location.hash = '#/plan'; toast(t("That's a Premium perk")); return; } S.settings.iconStyle = el.checked ? 'glass' : 'standard'; save(); render(); return; }
-  if (el.dataset.change === 'setRegion') { S.profile.region = el.value; noteRegionChoice(el.value); save(); render(); toast(t('emerg.regionToast', { name: regionLabel(el.value) })); }
+  if (el.dataset.change === 'setRegion') { if (!S || profileLocked()) return; S.profile.region = el.value; noteRegionChoice(el.value); save(); render(); toast(t('emerg.regionToast', { name: regionLabel(el.value) })); }
   if (el.dataset.change === 'preferWifi') { S.settings.preferWifi = el.checked; save(); render(); toast(el.checked ? t("Wi‑Fi preferred, mobile data as backup") : t("Using any available network")); }
   if (el.dataset.change === 'notifyMessages') { setNotify('messages', el.checked); return; }
   if (el.dataset.change === 'notifyEmergency') { setNotify('emergency', el.checked); return; }
