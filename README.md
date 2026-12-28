@@ -18,7 +18,7 @@ Onboarding asks for your name and emergency region (detected from the device, wi
 User-facing words live in `lang/*.json` and load only for the active language, with English filling any missing key. Settings has a Language picker next to Region & currency. Dates, times, the week start, and money follow the region locale, not the UI language. See `TRANSLATIONS.md`. The privacy, terms, support, and delete-data pages are still English.
 
 ## Files
-- `index.html`, `styles.css`, `app.js`, `i18n.js`, `lang/`: the app (hash router, lazy language files)
+- `index.html`, `styles.css`, `app.js`, `i18n.js`, `feedback-core.js`, `lang/`: the app (hash router, lazy language files). Optional Send Feedback is in Settings and on the Plan screen.
 - `manifest.webmanifest`, `sw.js`, `icons/`, `screenshots/`: PWA install, offline cache and store listing images
 - `privacy.html`, `terms.html`, `support.html`, `delete.html` at `/delete` (and `delete-account.html`, which redirects there): store and privacy pages
 - `CNAME`: custom domain name `lifehubapp.app` (GitHub Actions Pages ignores this file for domain setup; set the domain in Settings > Pages)

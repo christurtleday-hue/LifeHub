@@ -11,6 +11,10 @@ const Time = window.LifeHubTime;
 const ImportCore = window.LifeHubImportCore;
 const Billing = window.LifeHubBillingCore;
 const LockCore = window.LifeHubLockCore;
+const Feedback = window.LifeHubFeedbackCore;
+let fbDraft = { category: 'general', message: '', contact: '', includeDevice: false };
+let fbNotice = '';
+let fbLastId = '';
 function homeZone() {
   const z = S && S.profile && S.profile.homeZone;
   if (z && Time.validZone(z)) return z;
@@ -1591,7 +1595,7 @@ function renderPlan() {
   ${wallet.balance >= cost ? `<button class="btn full" style="margin-top:8px" data-act="creditPremium">${esc(t('plan.creditsSpendPremium'))}</button>` : `<p class="small muted" style="margin:8px 0 0">${esc(t('plan.creditsNeed', { n: cost }))}</p>`}
   <button class="btn ghost full" style="margin-top:8px" data-act="restore">${esc(t("Restore purchase"))}</button>
   ${prem ? "<button class=\"linkbtn\" style=\"width:100%\" data-act=\"endNow\">" + esc(t("Switch to Free now (demo/testing)")) + "</button>" : ''}
-  <nav class="legalfoot plan-legal"><a href="terms.html">${esc(t('set.terms'))}</a><a href="privacy.html">${esc(t('set.privacy'))}</a><a href="support.html">${esc(t('set.support'))}</a></nav>
+  <nav class="legalfoot plan-legal"><a href="terms.html">${esc(t('set.terms'))}</a><a href="privacy.html">${esc(t('set.privacy'))}</a><a href="support.html">${esc(t('set.support'))}</a><a href="#/feedback">${esc(t('set.feedback'))}</a></nav>
   <div class="sec-h"><h2>${esc(t('plan.creditsTitle'))}</h2></div>
   <div class="card">
     <p><b>${esc(t('plan.creditsBalance', { n: wallet.balance }))}</b></p>
@@ -1607,6 +1611,106 @@ function renderPlan() {
   </div>
   <p class="footnote">${esc(t("Free is never slowed down on purpose. Emergency numbers, the Emergency screen location readout and Medical ID are never behind a paywall and never show ads. Sharing your live location with contacts is part of Premium."))}</p>`;
   return screen({ title: t('plan.title'), back: '#/settings', body });
+}
+function feedbackDevice() {
+  return {
+    version: APP_VERSION,
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    userAgent: navigator.userAgent || '',
+    language: (S && S.profile && S.profile.lang) || (window.LH && LH.code) || navigator.language || ''
+  };
+}
+function feedbackErrorText(code) {
+  if (code === 'messageRequired') return t('fb.needMessage');
+  if (code === 'messageTooLong') return t('fb.tooLong', { n: Feedback.MESSAGE_MAX });
+  if (code === 'contactTooLong') return t('fb.contactLong', { n: Feedback.CONTACT_MAX });
+  return t('fb.badCategory');
+}
+function feedbackCategoryLabel(id) {
+  return t(({ bug: 'fb.cat.bug', feature: 'fb.cat.feature', improvement: 'fb.cat.improvement', general: 'fb.cat.general' })[id] || 'fb.cat.general');
+}
+function readFeedbackForm() {
+  const form = $('#fbForm');
+  if (!form) return Object.assign({}, fbDraft);
+  fbDraft = {
+    category: form.category.value,
+    message: form.message.value,
+    contact: form.contact.value,
+    includeDevice: !!form.includeDevice.checked
+  };
+  return Object.assign({}, fbDraft);
+}
+function currentFeedbackEntry() {
+  if (!Feedback) return null;
+  const history = Feedback.readHistory(localStorage);
+  return history.find(item => item.id === fbLastId) || history[0] || null;
+}
+function renderFeedback() {
+  const cats = (Feedback && Feedback.CATEGORIES) || ['bug', 'feature', 'improvement', 'general'];
+  const history = Feedback ? Feedback.readHistory(localStorage) : [];
+  const last = currentFeedbackEntry();
+  const notice = fbNotice ? `<div class="notice fb-note" id="fbNotice">${ic('check', 18)}<div>${esc(fbNotice)}</div></div>` : '';
+  const latest = last ? `<div class="card" id="fbLatest"><p class="small muted">${esc(t('fb.latest'))}</p><p>${esc(last.message)}</p>
+    <div class="fb-actions"><button class="btn full" type="button" data-act="fbCopy">${esc(t('fb.copy'))}</button>
+    <a class="btn full" href="${esc(Feedback.buildMailto(last, Feedback.SUPPORT_EMAIL))}">${esc(t('fb.email'))}</a></div></div>` : '';
+  const rows = history.map(item => `<div class="li"><span class="grow"><b>${esc(feedbackCategoryLabel(item.category))}</b><span>${esc(item.message)}</span><span>${esc(new Date(item.at || Date.now()).toLocaleString(homeLocale()))}</span></span>
+    <button class="btn sm" type="button" data-act="fbDelete" data-id="${esc(item.id)}">${esc(t('common.delete'))}</button></div>`).join('');
+  const body = `<p class="muted">${esc(t('fb.lead'))}</p>
+  ${notice}${latest}
+  <form id="fbForm" class="card" novalidate>
+    <label class="fld"><span>${esc(t('fb.category'))}</span><select name="category">${cats.map(id => `<option value="${esc(id)}" ${fbDraft.category === id ? 'selected' : ''}>${esc(feedbackCategoryLabel(id))}</option>`).join('')}</select></label>
+    <label class="fld"><span>${esc(t('fb.message'))}</span><textarea name="message" maxlength="${Feedback ? Feedback.MESSAGE_MAX : 2000}" placeholder="${esc(t('fb.messagePh'))}">${esc(fbDraft.message)}</textarea></label>
+    <label class="fld"><span>${esc(t('fb.contact'))}</span><input name="contact" maxlength="${Feedback ? Feedback.CONTACT_MAX : 80}" value="${esc(fbDraft.contact)}" placeholder="${esc(t('fb.contactPh'))}" autocomplete="name"></label>
+    <label class="fld chk"><input type="checkbox" name="includeDevice" ${fbDraft.includeDevice ? 'checked' : ''}><span>${esc(t('fb.includeDevice'))}</span></label>
+    <p class="small muted">${esc(t('fb.includeDeviceSub', { v: APP_VERSION }))}</p>
+    <p class="small muted">${esc(t('fb.privacy'))}</p>
+    <button class="btn primary full" type="submit">${esc(t('fb.send'))}</button>
+  </form>
+  <div class="sec-h"><h2>${esc(t('fb.history'))}</h2></div>
+  <div class="list fb-history">${rows || `<p class="empty">${esc(t('fb.historyEmpty'))}</p>`}</div>`;
+  return { html: screen({ title: t('fb.title'), back: '#/settings', body }), after: bindFeedback };
+}
+function bindFeedback() {
+  const form = $('#fbForm');
+  if (!form) return;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (!Feedback) return;
+    const input = readFeedbackForm();
+    const endpoint = Feedback.endpointFromConfig(window.LIFEHUB_CONFIG);
+    const result = await Feedback.submitFeedback({
+      input,
+      device: feedbackDevice(),
+      endpoint,
+      online: navigator.onLine,
+      storage: localStorage
+    });
+    if (!result.ok) { toast(feedbackErrorText(result.error)); return; }
+    fbLastId = result.entry.id;
+    fbDraft = { category: 'general', message: '', contact: '', includeDevice: false };
+    fbNotice = result.mode === 'uploaded' ? t('fb.sent') : result.reason === 'offline' ? t('fb.offline') : result.reason === 'failed' ? t('fb.sendFail') : t('fb.savedLocal');
+    render();
+    toast(fbNotice);
+  };
+}
+async function copyFeedback() {
+  const entry = currentFeedbackEntry();
+  if (!entry || !Feedback) return;
+  const text = Feedback.formatFeedbackText(entry);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+    else throw new Error('clipboard');
+    toast(t('fb.copied'));
+  } catch (e) { toast(t('fb.copyFail')); }
+}
+async function deleteFeedback(id) {
+  if (!Feedback) return;
+  if (!(await confirmSheet(t('fb.deleteAsk'), t('This cannot be undone.'), t('common.delete'), true))) return;
+  Feedback.deleteHistoryItem(localStorage, id);
+  if (fbLastId === id) fbLastId = '';
+  fbNotice = '';
+  render();
+  toast(t('fb.deleted'));
 }
 async function upgrade() {
   const rail = await probeBilling();
@@ -2091,7 +2195,8 @@ function renderSettings() {
   <div class="sec-h"><h2>${esc(t('set.policies'))}</h2></div>
   <div class="list"><a class="li" href="privacy.html">${ic('shield')}<span class="grow"><b>${esc(t('set.privacy'))}</b><span>${esc(t('set.privacySub'))}</span></span>${ic('chev')}</a>
   <a class="li" href="terms.html">${ic('file')}<span class="grow"><b>${esc(t('set.terms'))}</b></span>${ic('chev')}</a>
-  <a class="li" href="support.html">${ic('msg')}<span class="grow"><b>${esc(t('set.support'))}</b><span>support@lifehubapp.app</span></span>${ic('chev')}</a></div>
+  <a class="li" href="support.html">${ic('msg')}<span class="grow"><b>${esc(t('set.support'))}</b><span>support@lifehubapp.app</span></span>${ic('chev')}</a>
+  <a class="li" href="#/feedback">${ic('edit')}<span class="grow"><b>${esc(t('set.feedback'))}</b><span>${esc(t('set.feedbackSub'))}</span></span>${ic('chev')}</a></div>
   <div class="sec-h"><h2>${esc(t('set.about'))}</h2></div>
   <div class="list"><div class="li" style="display:block"><b>${esc(t('set.version', { v: APP_VERSION, net: navigator.onLine ? t('common.online') : t('common.offline') }))}</b>
   <button class="btn full" style="margin-top:10px" data-act="checkUpdates">${esc(t('set.checkUpdates'))}</button></div></div>`;
@@ -4100,7 +4205,7 @@ function fillMapsYou() {
 }
 
 /* ---------- installed-copy updates ---------- */
-const APP_VERSION = '1.9.3';
+const APP_VERSION = '1.9.4';
 let updateReady = false, updateReloading = false;
 function safeToReload() {
   if (document.querySelector('.sheet-wrap')) return false;
@@ -5627,7 +5732,7 @@ watchBattery();
 /* ---------- router & prefs ---------- */
 const ROUTES = [[/^\/home$/, renderHome], [/^\/search$/, renderSearch], [/^\/emergency$/, renderEmergency], [/^\/medical$/, renderMedical], [/^\/medical-id$/, renderMedicalID],
   [/^\/banking$/, renderBanking], [/^\/banking\/budget\/tools$/, renderBudgetTools], [/^\/banking\/budget\/debt$/, renderDebt], [/^\/banking\/budget\/cal$/, renderBudgetCal], [/^\/banking\/budget$/, renderBudget], [/^\/banking\/pay$/, renderPay], [/^\/banking\/link$/, renderLink], [/^\/chat$/, renderChats], [/^\/chat\/(\w+)$/, renderThread], [/^\/call\/(\w+)(?:\/(video))?$/, renderCall],
-  [/^\/contacts$/, renderContacts], [/^\/contacts\/(\w+)$/, renderContact], [/^\/social$/, renderSocial], [/^\/utilities$/, renderUtilities], [/^\/documents$/, renderDocuments], [/^\/doc\/(\w+)$/, renderDoc], [/^\/addnew$/, renderAddNew], [/^\/addnew\/sync$/, renderQuickSync], [/^\/group\/(\w+)$/, renderGroup], [/^\/calendar$/, renderCalendar], [/^\/calendar\/work$/, renderWork], [/^\/location$/, renderLocation], [/^\/clocks$/, renderClocks], [/^\/import$/, renderImport], [/^\/levelup$/, renderLevel], [/^\/settings$/, renderSettings], [/^\/plan$/, renderPlan]];
+  [/^\/contacts$/, renderContacts], [/^\/contacts\/(\w+)$/, renderContact], [/^\/social$/, renderSocial], [/^\/utilities$/, renderUtilities], [/^\/documents$/, renderDocuments], [/^\/doc\/(\w+)$/, renderDoc], [/^\/addnew$/, renderAddNew], [/^\/addnew\/sync$/, renderQuickSync], [/^\/group\/(\w+)$/, renderGroup], [/^\/calendar$/, renderCalendar], [/^\/calendar\/work$/, renderWork], [/^\/location$/, renderLocation], [/^\/clocks$/, renderClocks], [/^\/import$/, renderImport], [/^\/levelup$/, renderLevel], [/^\/settings$/, renderSettings], [/^\/plan$/, renderPlan], [/^\/feedback$/, renderFeedback]];
 const PUBLIC = ['/emergency', '/medical-id'];
 let lastPath = '';
 function applyPrefs() {
@@ -5866,6 +5971,7 @@ const A = {
   docDl: el => downloadDoc(el.dataset.id), docTags: el => editDocTags(el.dataset.id), docMove: el => moveDoc(el.dataset.id), docDel: el => deleteDoc(el.dataset.id),
   gmapsHere: el => gmapsHere(el),
   editProfile, editMoney, editLang, changeLogin, lockNow: lock,
+  fbCopy: () => copyFeedback(), fbDelete: el => deleteFeedback(el.dataset.id),
   refreshNow: () => refreshAll(true),
   testNotify: () => testNotify(),
   hideAd: el => { sessionStorage.setItem('lh.adHidden', '1'); const a = el.closest('.adslot'); if (a) a.remove(); },
