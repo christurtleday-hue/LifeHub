@@ -267,6 +267,10 @@ html:is([lang|=ja],[lang|=zh],[lang|=ko]) .banner .txt b,html:is([lang|=ja],[lan
 .legalfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;padding:4px 16px 28px;font-size:.82rem;color:var(--muted)}
 .legalfoot a{text-decoration:underline;text-underline-offset:3px}
 .content .legalfoot.plan-legal{padding:10px 0 4px}
+.fb-note{margin:0 0 12px}
+.fb-actions{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.fb-history .li{align-items:flex-start}
+.fb-history .li .grow span{white-space:pre-wrap}
 .thread .legalfoot{padding:2px 12px 8px}
 .call .legalfoot{padding:14px 0 0}
 .call .legalfoot a{color:#fff}

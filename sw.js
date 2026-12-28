@@ -1,8 +1,8 @@
-const CACHE = 'lifehub-v43';
+const CACHE = 'lifehub-v44';
 try { importScripts('./import-core.js'); } catch (e) {}
 const SHARE_CACHE = 'lifehub-share';
 const BG_CACHE = 'lifehub-bg';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './i18n.js', './safety.js', './time-core.js', './import-core.js', './levelup-core.js', './billing-core.js', './lock-core.js', './lang/en.json', './lang/es.json', './lang/fr.json', './lang/de.json', './lang/it.json', './lang/pt-BR.json', './lang/pt-PT.json', './lang/nl.json', './lang/ar.json', './lang/he.json', './lang/fa.json', './lang/ur.json', './lang/hi.json', './lang/bn.json', './lang/id.json', './lang/tr.json', './lang/ru.json', './lang/uk.json', './lang/pl.json', './lang/vi.json', './lang/th.json', './lang/zh-CN.json', './lang/zh-TW.json', './lang/ja.json', './lang/ko.json', './manifest.webmanifest', './version.json', './businesses.json', './data/apps.json', './privacy.html', './terms.html', './support.html', './delete-account.html', './delete.html', './favicon.ico', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './places-map.js', './friends-core.js', './friends.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/leaflet/images/marker-icon.png', './vendor/leaflet/images/marker-icon-2x.png', './vendor/leaflet/images/marker-shadow.png', './vendor/leaflet/images/layers.png', './vendor/leaflet/images/layers-2x.png', './vendor/maplibre/maplibre-gl.js', './vendor/maplibre/maplibre-gl.css', './vendor/maplibre/leaflet-maplibre-gl.js'];
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './i18n.js', './safety.js', './time-core.js', './import-core.js', './levelup-core.js', './billing-core.js', './lock-core.js', './feedback-core.js', './lang/en.json', './lang/es.json', './lang/fr.json', './lang/de.json', './lang/it.json', './lang/pt-BR.json', './lang/pt-PT.json', './lang/nl.json', './lang/ar.json', './lang/he.json', './lang/fa.json', './lang/ur.json', './lang/hi.json', './lang/bn.json', './lang/id.json', './lang/tr.json', './lang/ru.json', './lang/uk.json', './lang/pl.json', './lang/vi.json', './lang/th.json', './lang/zh-CN.json', './lang/zh-TW.json', './lang/ja.json', './lang/ko.json', './manifest.webmanifest', './version.json', './businesses.json', './data/apps.json', './privacy.html', './terms.html', './support.html', './delete-account.html', './delete.html', './favicon.ico', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './places-map.js', './friends-core.js', './friends.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/leaflet/images/marker-icon.png', './vendor/leaflet/images/marker-icon-2x.png', './vendor/leaflet/images/marker-shadow.png', './vendor/leaflet/images/layers.png', './vendor/leaflet/images/layers-2x.png', './vendor/maplibre/maplibre-gl.js', './vendor/maplibre/maplibre-gl.css', './vendor/maplibre/leaflet-maplibre-gl.js'];
 
 let profileId = '';
 async function currentProfile() {
@@ -209,7 +209,7 @@ async function handleShare(req) {
 function isAppShell(url, request) {
   if (request.mode === 'navigate') return true;
   const path = url.pathname;
-  return /\/(index\.html|sw\.js|app\.js|styles\.css|i18n\.js|safety\.js|time-core\.js|import-core\.js|levelup-core\.js|billing-core\.js|places-map\.js|friends\.js|friends-core\.js|version\.json|manifest\.webmanifest)$/.test(path) || /\/sw\.js$/.test(path);
+  return /\/(index\.html|sw\.js|app\.js|styles\.css|i18n\.js|safety\.js|time-core\.js|import-core\.js|levelup-core\.js|billing-core\.js|lock-core\.js|feedback-core\.js|places-map\.js|friends\.js|friends-core\.js|version\.json|manifest\.webmanifest)$/.test(path) || /\/sw\.js$/.test(path);
 }
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
